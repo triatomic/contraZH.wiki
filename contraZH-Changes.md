@@ -174,12 +174,17 @@ build entirely.
 
 ## Debug name overlays
 
-Two toggles that draw names above every object on screen, selected or not, including props and
+Two overlays that draw names above every object on screen, selected or not, including props and
 wreckage that never get a health bar.
 
-* `Ctrl + [` - (Object template (INI) name, in white)
+* `Ctrl + [` - (Cycles three ways: off, the object's template (INI) name in white, then the
+model's sub object names in green as well.)
 * `Ctrl + ]` - (Particle systems running on that object, in blue, with the FXList that
 spawned them in amber)
+
+The sub object list is what the W3D model is actually built from - hull, turret, wheels,
+housecolor and so on - so it is useful for finding the name to use in `ShowSubObject` or
+`HideSubObject`. Up to 16 are listed, with a trailing "and N more" when the model has more.
 
 Also bindable in `CommandMap.ini` as `CHEAT_SHOW_OBJECT_NAME` and `CHEAT_SHOW_PARTICLE_NAMES`.
 
