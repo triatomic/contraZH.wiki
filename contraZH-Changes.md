@@ -84,6 +84,21 @@ asked of `SpecialPowerModule::isReady` every frame rather than predicted, so a q
 fire earlier than a manual one could.
 * Shift+click queues or cancels five units at once, from either the mouse or the hotkey.
 
+## Clipboard paste
+
+`Ctrl + V` pastes the clipboard into any text field. Retail had no paste at all, so a link or a
+callout had to be retyped by hand - most keenly felt in the in game chat, opened with Enter, or
+Shift+Enter for allies only.
+
+It works in every text entry, not just chat: lobby chat, game and player names, and so on.
+
+Notes:
+* Pasted text obeys the same rules as typing. A field that only takes numbers, letters or ASCII
+filters the paste the same way, and hidden fields keep showing asterisks.
+* Text longer than the space left is truncated to fit, the same way typing stops at the limit.
+* A multi-line paste stops at the first line break, so half a pasted paragraph cannot become a
+chat message on its own.
+
 ## Rendering
 
 The texture filter option shipped here pre-merge was this fork's adaptation of an unreleased
@@ -157,7 +172,7 @@ AI module. Infantry inside a *unit* are covered.
 
 ## AUTO_FILL
 
-Selects nearby idle infantry and orders them to board the selected container.
+Selects nearby infantry and orders them to board the selected container.
 
 ```
 CommandButton Command_AutoFill
@@ -169,8 +184,22 @@ CommandButton Command_AutoFill
 End
 ```
 
-Only infantry that are idle, not already contained, and not already members of the group are
-considered, searched nearest-first per container.
+Only infantry that are not already contained and not already members of the group are considered,
+searched nearest-first per container. What they are currently doing does not matter - infantry on
+the move or in a fight break off and board, the same as if the order had been given by hand.
+
+## Queue reorder
+
+Off by default; a mod enables it with `QueueReorder = Yes` in the `GameData` block of
+GameData.ini. With it off, clicking the queue behaves exactly like retail, Ctrl held or
+not.
+
+Ctrl+clicking any cameo in the build queue - unit or upgrade - moves it one position
+earlier, swapping it with the entry directly before it. The displaced entry loses the
+build time spent on it and starts over when it reaches the front again; already produced
+units of a quantity batch stay produced. Ctrl+click on the first entry does nothing, and
+a finished unit that is only waiting to exit the factory cannot be displaced. A plain
+click still cancels the entry, and Shift+click still cancels a batch of units.
 
 # Drag Selection
 
@@ -202,6 +231,8 @@ model's sub object names in green as well.)
 * `Ctrl + ]` - (Particle systems running on that object, in blue, with the FXList that
 spawned them in amber)
 * `Ctrl + '` - (The `CommandSet` the object uses, in yellow)
+* `Ctrl + ;` - (The weapons the object is armed with, in red, under the command set)
+* `Ctrl + /` - (The `Armor` the object currently uses, in light blue, under the weapons)
 
 The sub object list is what the W3D model is actually built from - hull, turret, wheels,
 housecolor and so on - so it is useful for finding the name to use in `ShowSubObject` or
@@ -212,8 +243,20 @@ swapped at runtime shows the set it is actually using, which is not always the o
 names. Objects with no command set at all show `<none>`. It works on its own, and with the object
 name overlay also on the two are drawn side by side.
 
-Also bindable in `CommandMap.ini` as `CHEAT_SHOW_OBJECT_NAME`, `CHEAT_SHOW_PARTICLE_NAMES` and
-`CHEAT_SHOW_COMMAND_SET`.
+The weapon overlay lists one line per occupied weapon slot, written the way the INI writes it
+inside a `WeaponSet` block - `PRIMARY NapalmMissileWeapon` for a `Weapon = PRIMARY
+NapalmMissileWeapon` line. Which `WeaponSet` block is live depends on the conditions the object
+currently matches (veterancy, player upgrades, rider slot), so reading the weapons back is the
+direct way to see which block the engine actually picked. Unarmed objects show `<no weapons>`.
+
+The armor overlay shows the `Armor` line of whichever `ArmorSet` block the object currently
+matches, the same idea one level down: which block is live depends on the conditions it meets
+(veterancy, player upgrades, second life), so reading the armor back is the direct way to see
+which one the engine picked. Objects with no armor, normal for props and rubble, show
+`<no armor>`.
+
+Also bindable in `CommandMap.ini` as `CHEAT_SHOW_OBJECT_NAME`, `CHEAT_SHOW_PARTICLE_NAMES`,
+`CHEAT_SHOW_COMMAND_SET`, `CHEAT_SHOW_WEAPON_SET` and `CHEAT_SHOW_ARMOR_SET`.
 
 * `ParticleNameLingerMS = 0` - (Options.ini. Milliseconds a particle name stays on screen after its
 system has gone. 0 or absent shows names only while the system is alive.)
