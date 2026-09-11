@@ -5,9 +5,10 @@ GeneralsGameCode_Modding. Everything here is additional to upstream; the rest of
 applies unchanged.
 
 Almost all of it is client-side presentation and input handling, read from `Options.ini` and
-defaulting to retail behaviour, so an untouched `Options.ini` plays exactly as before. The exception
-is [Gameplay Fixes](#gameplay-fixes), which correct retail bugs in the simulation itself and are
-always on.
+defaulting to retail behaviour, so an untouched `Options.ini` plays exactly as before. Two things sit
+outside that: [Gameplay Fixes](#gameplay-fixes), which correct retail bugs in the simulation itself
+and are always on, and a small number of simulation rules read from the mod's own `GameData.ini`,
+each of which states its default where it is described.
 
 As of August 2026 the fork is synced with TheSuperHackers/GeneralsGameCode and
 GeneralsGameCode_Modding again (their `Core/` restructure included). Everything on this page
@@ -93,9 +94,75 @@ Note: a drone set to acquire targets on its own can still pick a fight after bei
 that is a separate mechanism from following the master's victim. That is a data decision rather than
 an engine one.
 
+## USE_OWNER_OBJECT fires from the owner
+
+An `OCLSpecialPower` with `CreateLocation = USE_OWNER_OBJECT` is meant to make the object that owns
+the power carry out the delivery itself, with no new transport spawned. That is how vanilla Generals
+behaves and what the retail INI comments describe. Zero Hour instead spawned a fresh transport next
+to the owner and left the owner idle, because a `Real angle` overload added to the OCL entry point
+swallowed the "do not create the owner" flag as a lifetime of zero frames.
+
+The owner now performs the delivery, as in Generals. Only powers that set `USE_OWNER_OBJECT`, which
+are scripted or mod-defined, are affected; every other `CreateLocation` is untouched. This changes the
+simulation for those powers, so replays that rely on them will not play back identically.
+
+## More Generals Challenge personas
+
+ChallengeMode.ini stopped at twelve personas, `GeneralPersona0` through `GeneralPersona11`. A
+thirteenth was quietly dropped by the parser, and because the block was abandoned at that point every
+persona after it was lost too. The ceiling is now twenty four.
+
+The menu draws a persona on the button named `GeneralPosition<N>` in ChallengeMenu.wnd, so a new
+persona needs a matching control added to that layout to be visible. A slot the layout has no button
+for is now skipped instead of crashing the game on entering the Challenge menu, so the code and the
+layout can be updated independently.
+
+Notes:
+* Raising the ceiling does not add any generals by itself. The personas and the buttons are both data.
+* The twelve retail personas are untouched, and a layout that still carries exactly twelve buttons
+behaves as it always did.
+
+# Game Setup
+
+## Random army per faction
+
+The army list in Skirmish, LAN and online game setup gains one `Random <faction>` entry per base
+faction, listed right after `Random`: with the retail generals that is `Random USA`, `Random China`
+and `Random GLA`. Picking one starts the game as a random general of that faction only, for a human
+slot or an AI slot alike. Which generals belong to a faction comes from the `BaseSide` line of their
+`PlayerTemplate.ini` entry, so a mod that adds a faction gets its own entry without a code change.
+
+Notes:
+* The labels are string table lookups named `GUI:Random<BaseSide>` (`GUI:RandomUSA`,
+`GUI:RandomChina`, `GUI:RandomGLA`). A missing key falls back to `Random <BaseSide>`.
+* Limit Armies still applies: the random pick only considers generals the checkbox allows, and an
+entry disappears when none of its generals are allowed.
+* The choice travels in the game options like plain `Random` does. All players in a LAN or online
+game need this build, and a replay made with one of these entries needs it too.
+
+## Host camera height
+
+The LAN game setup gains a `Max Camera Height` checkbox and number field for the host. When checked,
+every player in that game zooms out to that height (210 to 1000) instead of `GameData.ini`'s
+`MaxCameraHeight`, and personal Options settings are ignored. The value travels in the game options
+like starting cash, so clients need this build. Generals Online keeps its `/maxcameraheight` lobby
+command; a lobby left at GO's default (310) plays the mod's own limit. Replays keep the limit they were
+played with. The `Shift + Ctrl + Z` zoom-limit cheat is unaffected.
+
 # Options.ini
 
-These are read once at startup. Changing them needs a restart.
+These are read at startup. Most of them can also be changed in game from Options, with the
+`Game Options` button in the title bar, and take effect when you press Accept. `NewRadar` and
+`BlipSize` still need a restart.
+
+## Camera
+
+* `UseCustomMaxCameraHeight = No` - (`Yes` lets `MaxCameraHeight` below replace `GameData.ini`'s
+`MaxCameraHeight`, 670 in Contra. Also editable in Options as `Max Camera Height`, where it applies
+without a restart.)
+* `MaxCameraHeight = 670` - (210 to 1000. Used in single player, skirmish and campaign. LAN and
+online games with two or more humans use the host's limit, or `GameData.ini`'s when the host set
+none.)
 
 ## Display
 
@@ -105,6 +172,9 @@ hurt objects, `Always` shows one on everything.)
 `HealthBarDisplayMode`, so the number appears exactly where a bar does.)
 * `SelectionCircle = No` - (Yes draws a green ring on the ground under selected objects. Retail draws
 nothing there; selection is only a brief tint flash on the model.)
+* `ObjectDecals = Yes` - (No suppresses the ground decals objects ask for with `DisplayDecal`.
+On by default, since a template only gets one when it asks. Independent of the 2D and 3D shadow
+settings, because the decal is an aura marker rather than a shadow.)
 * `SmartPips = No` - (Yes keeps ammo and passenger pips on screen instead of showing them only while
 the unit is selected or moused over. Own units only. Nothing is drawn when there is nothing to
 report, so the pips read as "still loaded" and "carrying someone" at a glance.)
@@ -129,6 +199,9 @@ colour, since those come from the bridge list rather than the terrain.
 
 Note: `SelectionCircle` needs a mod-side `PlainRingSelection.tga` — a white or greyscale ring with
 alpha, tinted green at runtime. Until it exists the ring simply does not draw.
+
+Note: `DisplayDecal` likewise needs a mod-side `.tga`, named by `DecalTexture`. There is no default
+texture for it, so an object that asks for a decal without naming one simply does not draw it.
 
 ## Hotkey overlay
 
@@ -165,6 +238,30 @@ while the button still works the way it did before grid hotkeys existed. If that
 live grid letter the slot gets no hotkey instead, since `addHotKey` keeps whichever slot registered
 first and silently drops the other.
 
+## Smart selection
+
+Shows a row of half size cameos above the command bar. A selection of different unit types gets one
+cameo per type with a count of how many are selected; a selection of a single type gets one cameo
+per object. A cameo standing for one object shows a small health bar instead of a count. The row
+holds 16 cameos; anything beyond that gets none.
+
+* `SmartSelection = Yes` - (No hides the row and unbinds its keys.)
+* `SmartSelectionUseMouse = Yes` - (Yes keeps only a cameo's units on double click, No on
+Ctrl+Shift+click.)
+
+* Left click a cameo to show its command set in the bar. A cameo that stands for a whole type
+shows the type's set, and every cameo of that type pushes in. A cameo that stands for one object
+drives the bar as if that object alone were selected, so a transport shows its passengers and a
+factory its queue, and only its cameo pushes in. The whole group stays selected, so orders given on
+the map still go to everyone, but a command off the bar goes to the focused object, or the focused
+type, alone. A building placed from a focused dozer is built by it, and the other selected dozers
+go to help. Click a pushed in cameo again to go back to the group's common commands.
+* Right click a cameo to drop its unit, or its whole type, from the selection.
+* Double click a cameo (or Ctrl+Shift+click it with `SmartSelectionUseMouse = No`) to keep only its
+unit, or its whole type, and drop everything else.
+* Tab and Shift+Tab (`SMART_SELECTION_NEXT_TYPE` / `SMART_SELECTION_PREV_TYPE` in
+CommandMap.ini) step the focus through the row, skipping cameos that are already pushed in.
+
 ## Input
 
 * `CastMode = Normal` - (`Normal` | `QuickCast` | `QuickCastWithIndicator`. `QuickCast` fires a
@@ -178,7 +275,8 @@ at an unintended spot cannot be undone.
 says it is ready, rather than being thrown away. The cooldown itself is untouched: readiness is
 asked of `SpecialPowerModule::isReady` every frame rather than predicted, so a queued cast can never
 fire earlier than a manual one could.
-* Shift+click queues or cancels five units at once, from either the mouse or the hotkey.
+* Shift+click queues five units at once, from either the mouse or the hotkey. Shift+click on a
+queue entry cancels every queued unit of that type in the factory.
 
 ## Clipboard paste
 
@@ -242,6 +340,218 @@ checked against the new renderer pay its cost or change appearance.)
 instead, so a very large particle stops getting more expensive without bound. The trade is a coarser
 terrain fit, which is not visible on the effects that actually reach that size.
 
+# GameData.ini
+
+## BatchParticles
+
+* `BatchParticles = No` - (Default. `Yes` draws consecutive particle systems that share a texture,
+blend mode and billboard mode in a single call.)
+
+Every particle system used to be its own draw call. With `BatchParticles = Yes`, plain particle
+systems that look alike are gathered into one 512-point buffer and drawn together, which
+TheSuperHackers measured at 15 to 30 percent cheaper particle rendering. Streak, volume and
+terrain-conforming systems are never batched and draw exactly as before.
+
+Notes:
+* Independent of the option, a particle system with nothing on screen is now skipped outright
+instead of being walked and drawn empty.
+* Ported from TheSuperHackers commit `de20ae0cb` (Ronin and Mauller).
+
+## SkipTranslucencySort
+
+* `SkipTranslucencySort = No` - (Default. `Yes` draws translucent triangles in submission order
+instead of depth-sorting them every frame.)
+
+Every frame the renderer copies every translucent triangle on screen (particles, tank tracks, water,
+roads and all other blended surfaces), computes its depth, sorts the whole set and resubmits it in
+back-to-front order. With thousands of particle systems in view that CPU pass is a real share of
+the frame. `Yes` skips it entirely, so translucent things draw in the order the engine happens to
+submit them. The cost is layering errors where translucent effects overlap: smoke can appear behind
+an explosion glow that is really in front of it. Opaque and alpha-tested geometry is unaffected.
+
+Notes:
+* The same key exists per detail level in GameLOD.ini (`StaticGameLOD` blocks), so `Low` and
+`Medium` can skip sorting while `High` keeps it. A detail level can only add the skip: sorting is
+skipped when either the GameData key or the applied level says `Yes`.
+* There is no Options menu checkbox for this.
+
+## BackToFront
+
+* `BackToFront = No` - (Default. `Yes` draws whole particle systems farthest first when
+`SkipTranslucencySort = Yes`.)
+
+Without the sorter, particle systems draw in the order they were created, so a new explosion glow
+lands on top of the older smoke that is really in front of it. With `BackToFront = Yes` the renderer
+takes the mean position of each system's visible particles, which it already visits to cull them,
+and draws the systems farthest from the camera first. That removes most of the layering errors
+between different effects. Particles inside one system still draw in list order, and streaks, tank
+tracks and water are not reordered.
+
+Notes:
+* Does nothing while `SkipTranslucencySort = No`; the sorter already orders every triangle.
+* Depth ordering interleaves textures more, so `BatchParticles` gathers slightly smaller batches.
+
+## NoOccupantFriendlyFire
+
+* `NoOccupantFriendlyFire = No` - (Default. `Yes` spares the container a passenger is riding in from
+that passenger's own splash damage.)
+
+An object has never been able to hurt itself with its own splash damage, but a passenger firing out
+of a transport or a garrisoned building is a separate object, so it hurts the thing it is riding in.
+Anti-tank infantry are the usual victims of this: a Tank Hunter in a bunker firing at something
+beside the wall knocks down the bunker holding it. With `NoOccupantFriendlyFire = Yes` the splash
+skips the container the shooter is inside, the same way it already skips the shooter.
+
+Notes:
+* The whole containment chain is skipped, not just the immediate container, so infantry inside a
+bunker riding an Overlord spare both.
+* Weapons that already damage their own firer - `RadiusDamageAffects = SELF`, which is how suicide
+attacks are built - are untouched and still destroy the container.
+* Directly ordering the passenger to attack its own container still damages it. Splash on a nearby
+target is what changes, not a deliberate shot.
+* Turning this on changes the simulation, so a replay must be played back with the same setting it
+was recorded with.
+
+## Transport load slowdown
+
+* `TransportLoadSpeedPenalty = 0%` - (Default. The fraction of its `Speed` a container loses when it
+is completely full.)
+* `TransportLoadTurnRatePenalty = 0%` - (Default. The same for `TurnRate`.)
+* `TransportLoadAccelerationPenalty = 0%` - (Default. The same for `Acceleration`.)
+* `TransportLoadLiftPenalty = 0%` - (Default. The same for `Lift`.)
+* `TransportLoadPenaltyKindOf` - (Default: every kind. Only occupants with at least one of these
+`KindOf` bits count toward the load.)
+* `TransportLoadPenaltyForbidKindOf` - (Default: none. Occupants with any of these `KindOf` bits
+never count toward the load.)
+
+A transport in retail moves at exactly the same speed whether it is empty or packed, so there is no
+cost to filling one up and no reason to send a half-loaded one anywhere. These make a container
+heavier the more it is carrying: at a full load it loses the whole percentage, at half a load it
+loses half of it, and as passengers leave it gets the speed back.
+
+The penalty is worked out from what is inside at that moment rather than tallied up as passengers
+come and go, so an emptied transport is back to exactly its original speed with nothing left over.
+
+Fullness is counted in slots rather than bodies, so a unit that takes three slots weighs three times
+as much as one that takes a single slot.
+
+```
+GameData
+  TransportLoadSpeedPenalty        = 40%
+  TransportLoadAccelerationPenalty = 25%
+End
+```
+
+The two `KindOf` keys set the game-wide default for which passengers weigh anything, so a mod can
+exclude, say, `INFANTRY` everywhere without touching each transport. A container's own
+`LoadPenaltyKindOf` and `LoadPenaltyForbidKindOf` replace the global values for that container.
+
+Individual containers can override any of these, exclude particular passengers from counting, or opt
+out of the whole thing - see
+[Load slowdown from occupants](https://github.com/Andreas-W/GeneralsGameCode_Modding/wiki/Objects-&-Modules#load-slowdown-from-occupants).
+
+Notes:
+* Each percentage covers the damaged variant of its value, so `SpeedDamaged` is scaled by the same
+amount as `Speed`. A damaged transport is slowed once, not twice.
+* The slowdown survives a change of locomotor, so an upgrade that grants `SET_NORMAL_UPGRADED`, or a
+unit falling back to `SET_PANIC`, keeps it.
+* Containers that cannot move are unaffected. A garrisoned building has no locomotor, so the keys
+parse but do nothing there.
+* A loaded transport travelling with a group holds the group to its speed, exactly as any other slow
+unit does.
+* Turning this on changes the simulation, so a replay must be played back with the same setting it
+was recorded with. Left at the `0%` default nothing changes at all.
+
+# SpecialPower.ini
+
+## StartCooldownOnFirstShot
+
+* `StartCooldownOnFirstShot = No` - (Default. `Yes` delays `ReloadTime` until the unit has fired the
+shots the power ordered.)
+
+A special power normally starts its cooldown the moment the player uses it. When the power's OCL has
+an `Attack` nugget, the unit still has to line up and shoot, so it spends part of that cooldown
+before firing anything.
+
+Set `StartCooldownOnFirstShot = Yes` and the cooldown starts after the unit finishes shooting
+instead. While the game waits for those shots, the power is locked: it reports itself as not ready,
+so the cameo greys out and the player cannot use it again. If `NumberOfShots` is more than one, the
+power stays locked until the unit fires the last one.
+
+```
+SpecialPower SpecialPowerDig
+  Enum                     = SPECIAL_HELIX_NAPALM_BOMB
+  ReloadTime               = 60000
+  StartCooldownOnFirstShot = Yes
+End
+```
+
+Notes:
+* If the unit fires at least one shot, the cooldown starts even when it does not fire the rest. A
+move order that interrupts the attack, an empty clip, and the unit dying all end the shooting, so the
+power never waits for a shot that will not come.
+* If the unit fires **nothing**, the game treats the use as cancelled and gives the power back ready.
+This covers ordering the unit away before it shoots, the target disappearing, and the unit dying
+first. The player does not get the credits back, because the power charges them when it is used.
+* Should the engine miss a cancel, the power gives up waiting after `ReloadTime` and starts its
+cooldown, so it can never get stuck. This also catches a power whose OCL has no `Attack` nugget,
+which is a mistake in the data; the log says which power it was.
+* A power with `SharedSyncedTimer` ignores this field. The player owns that timer, not the building
+that fired, so no single unit's shots can start it.
+
+# ObjectCreationList.ini
+
+## Attack nugget: FireRegardlessOfOrders
+
+* `FireRegardlessOfOrders = No` - (Default. `Yes` fires every `NumberOfShots` no matter what the
+unit is ordered to do meanwhile.)
+
+An `Attack` nugget normally orders the unit that fired the special power to attack the target point
+with `WeaponSlot` for `NumberOfShots`. That is an ordinary attack order, so any move, attack or stop
+given while it runs replaces it, and the barrage ends after however many shots got out.
+
+With `FireRegardlessOfOrders = Yes` the shots are queued on the unit instead of being an order. Every
+frame the weapon in `WeaponSlot` is ready, one shot is fired at the target point straight from the
+launch bone, until the count is used up. The unit stays fully responsive: it moves, retargets and
+shoots its other weapons exactly as ordered while the barrage carries on. The delivery decal stays
+until the last queued shot is away.
+
+```
+ObjectCreationList SUPERWEAPON_TomahawkStrike
+  Attack
+    WeaponSlot             = TERTIARY
+    NumberOfShots          = 6
+    FireRegardlessOfOrders = Yes
+  End
+End
+```
+
+Notes:
+* The weapon fires without turning or aiming, so it should not sit on a turret. `PreAttackDelay` is
+not observed.
+* Range is not checked, so the shots keep landing after the unit has driven beyond the weapon's
+`AttackRange`.
+* Boarding a transport, garrison or tunnel that does not let its passengers fire drops the rest of
+the barrage.
+* Timing comes from the weapon as usual: `DelayBetweenShots` between shots, and a clip reload in the
+middle when `NumberOfShots` is larger than `ClipSize`. A weapon that runs dry with
+`AutoReloadsClip = No` drops the remaining shots.
+* Firing the power again replaces the queue: new target point, count reset.
+* A dying unit drops its remaining shots. The queue survives a save and load.
+
+# Turret modules
+
+## MaxPhysicalPitch
+
+* `MaxPhysicalPitch = 90` - (Default. The highest pitch a turret with `AllowsPitch = Yes` will aim at,
+in degrees.)
+
+The counterpart of `MinPhysicalPitch`. A turret's pitch is the angle to its target plus the arc from
+`GroundUnitPitch`, and retail only clamps the low end. On a Fire Base that is fine, since a building
+never aims at anything past its range, but a vehicle can be ordered to attack a target far outside
+its range, so nothing stopped its cannon from climbing skyward on the way. `MaxPhysicalPitch` caps the
+aim at the given angle; the default of straight up leaves data that does not mention it exactly as before.
+
 # RiderChangeContain
 
 Two opt-in fields on the combat bike contain module. Both default to `No`, so data that does not
@@ -278,6 +588,52 @@ not added to either player’s score, exactly as an ordinary scuttle behaves tod
 The two fields are independent. `SurviveScuttle = Yes` never reaches the kill at all, so it does not
 need `SilentScuttle`.
 
+# FireWeaponWhenDamagedBehavior
+
+## NoHealthLoss
+
+* `NoHealthLoss = No` - (Default. `Yes` refunds the health taken by any hit that passes the
+`DamageTypes` and `DamageAmount` gate.)
+
+The module is often used as a trigger rather than as a reaction to real harm: `DamageTypes` and
+`DamageAmount` name a damage type and a minimum amount that mean "do this now", the way a `MELEE`
+hit of 1 point fires the pilot-killing weapon on an infiltrated vehicle. The trigger hit still cost
+the object that much health, so the signal always came with a bite. With `NoHealthLoss = Yes` the
+health lost to a qualifying hit is given straight back, before the module picks and fires its
+reaction weapon.
+
+Notes:
+* Every qualifying hit is refunded, not only the ones that fire something. A hit that arrives while
+the reaction weapon is reloading, or in a damage state that has no weapon assigned, is still free.
+* Qualifying damage can no longer kill the object or move it between pristine, damaged, really
+damaged and rubble, so the reaction weapon is always chosen for the state the object was already in.
+* The hit still registers as a hit: its damage effects play and it still raises the owner's "under
+attack" warning.
+* Damage types outside `DamageTypes`, and hits below `DamageAmount`, are unaffected and drain health
+normally.
+
+# StealthUpdate
+
+## New StealthForbiddenConditions
+
+Four new values for `StealthForbiddenConditions` (and `OverrideStealthForbiddenConditions` on
+`StealthUpgrade`), alongside the retail set of `ATTACKING`, `MOVING`, `USING_ABILITY`,
+`FIRING_PRIMARY`, `FIRING_SECONDARY`, `FIRING_TERTIARY`, `NO_BLACK_MARKET`, `TAKING_DAMAGE`,
+`RIDERS_ATTACKING` and `FIRING_WEAPON_FOUR` to `FIRING_WEAPON_EIGHT`.
+
+* `RIDERS_FIRING_PRIMARY`, `RIDERS_FIRING_SECONDARY`, `RIDERS_FIRING_TERTIARY` - the transport
+cannot stealth while any passenger fired the named weapon slot this frame or the last. They work
+like the transport's own `FIRING_*` conditions but look at the riders, and, like `RIDERS_ATTACKING`,
+only apply to a container whose `PassengersAllowedToFire = Yes`. `RIDERS_ATTACKING` reveals for as
+long as a rider holds an attack order, even between shots; these reveal only on the shots
+themselves, so a container with a slow-firing rider can re-cloak in between.
+* `UNIT_CREATED` - the object cannot stealth in the frame it finishes producing a unit. This covers
+a `ProductionUpdate` queue completing, a spawner or drone carrier releasing a spawn, and a dozer
+finishing a structure.
+
+As with `TAKING_DAMAGE`, each of these breaks stealth for a single frame; the object's `StealthDelay`
+then decides how long it stays visible before it may cloak again.
+
 # New CommandButton Commands
 
 ## HOLD_FIRE
@@ -301,6 +657,35 @@ Per-object parameter:
 
 Note: the flag lives on `AIUpdateInterface`, so garrisoned buildings cannot hold fire — most have no
 AI module. Infantry inside a *unit* are covered.
+
+## TOGGLE_FIRE_WEAPON
+
+Fires a weapon exactly as `FIRE_WEAPON` does, but a second click stops it again. Retail has no way
+to call off a `FIRE_WEAPON` order: it runs until `MaxShotsToFire` is spent, so a jammer set to sixty
+shots is committed to all sixty.
+
+```
+CommandButton Slth_Command_JammerStationActivate_HumanPlayer
+  Command          = TOGGLE_FIRE_WEAPON
+  Options          = CHECK_LIKE     ; required, or the button never renders as toggled on
+  WeaponSlot       = SECONDARY
+  MaxShotsToFire   = 60
+  TextLabel        = CONTROLBAR:GLAJamm
+  ButtonImage      = SUJPulse
+  ButtonBorderType = ACTION
+  DescriptLabel    = CONTROLBAR:ToolTipGLAFireJamm
+End
+```
+
+Notes:
+* The button reads the unit's actual state rather than remembering a click, so it also switches off
+by itself once `MaxShotsToFire` is spent.
+* Stopping ends only the firing. A move order given alongside it survives, unlike the stop command,
+which clears everything.
+* The button stays clickable while the weapon reloads between shots. A plain `FIRE_WEAPON` button
+greys out there, which would otherwise take the cancel away for most of a burst.
+* A selection where only some units are firing resolves one way for the whole group: if any of them
+is firing, the click stops all of them.
 
 ## AUTO_FILL
 
@@ -331,7 +716,7 @@ earlier, swapping it with the entry directly before it. The displaced entry lose
 build time spent on it and starts over when it reaches the front again; already produced
 units of a quantity batch stay produced. Ctrl+click on the first entry does nothing, and
 a finished unit that is only waiting to exit the factory cannot be displaced. A plain
-click still cancels the entry, and Shift+click still cancels a batch of units.
+click still cancels the entry, and Shift+click still cancels every unit of its type.
 
 # Drag Selection
 
