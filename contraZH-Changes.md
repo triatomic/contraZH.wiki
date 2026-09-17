@@ -133,6 +133,23 @@ into hulks.
 A dying unit also kept catching the mouse, so a click on a corpse never reached the unit or ground
 behind it. Anything effectively dead now drops its pick bit, unless it is `ALWAYS_SELECTABLE`.
 
+## Jammed units deselect properly
+
+Setting `UNSELECTABLE` status (e.g. from a jam weapon) left the drawable in the selection list. After
+the status cleared, the unit appeared selected but the control bar did not respond, forcing the player
+to click elsewhere and reselect. `setStatus(UNSELECTABLE)` now deselects the drawable immediately.
+This changes selection state, so it affects replays.
+
+## Portable addons no longer block building
+
+Placing a building over your own units normally shoves them out of the footprint, but a carrier
+with a `PORTABLE_STRUCTURE` addon - an Overlord with a Gattling Cannon, or any of the mod's
+multi-addon vehicles - refused the placement outright. The addon stays a live collision object
+riding on its carrier, and the build check treated it as a held, immovable unit rather than as
+part of the vehicle that would have driven off. Contained objects are now skipped by that check
+and only their carrier is judged, so an enemy or otherwise stuck carrier still blocks as before.
+This changes build legality, so it affects replays.
+
 # Game Setup
 
 ## Random army per faction
@@ -249,6 +266,21 @@ while the button still works the way it did before grid hotkeys existed. If that
 live grid letter the slot gets no hotkey instead, since `addHotKey` keeps whichever slot registered
 first and silently drops the other.
 
+## Reverse move hotkey
+
+Caps Lock arms a reverse move for the whole selection, whatever their command sets hold. The next
+terrain click sends the same order as the `REVERSE_MOVE` command button, so the unit drives to the
+spot in reverse. Pressing Caps Lock again, or arming attack move, drops the mode.
+
+* `TOGGLE_REVERSEMOVE` in CommandMap.ini rebinds it. The Caps Lock default only fills an empty slot.
+* `KEY_CAPS` is new as a CommandMap key name. The press still toggles the Caps Lock state.
+* While armed, the cursor shows the `ReverseMove` block from Mouse.ini, e.g.
+`MouseCursor ReverseMove` with `Image = SCCMove` and `Texture = SCCMove`. A Mouse.ini without that
+block keeps the plain move cursor.
+
+The order needs a locomotor with `CanMoveBackwards = Yes`, and `ReverseMoveIgnoreAngleThreshold`
+in GameData decides whether a goal in front of the unit is also driven to in reverse.
+
 ## Smart selection
 
 Shows a row of half size cameos above the command bar. A selection of different unit types gets one
@@ -355,6 +387,66 @@ re-applied after a device reset (alt-tab, fullscreen/windowed toggle) instead of
 to defaults, and when the driver supports anisotropic filtering for only one of
 minification/magnification the other falls back to linear per capability, instead of both dropping
 to point sampling as the merged code did.
+
+### Bloom
+
+A soft glow around additive particle effects (fire, muzzle flashes, tracers, lasers, explosions)
+and around model meshes whose W3D material uses the `Add` blend mode, such as building lights and
+glowing panels. Smoke and other alpha blended effects do not glow. Built from DX8 render targets and
+fixed function blur passes, so it needs no shader support.
+
+* `Bloom = No` - (Yes turns the glow on. Also the `Glow around additive effects` checkbox in
+Game Options, where it applies on Accept without a restart.)
+* `BloomStrength = 0.5` - (0 to 1. How bright the glow is. 0 is the same as off. Edited as a
+percentage, `Strength %`, in Game Options.)
+* `BloomDebug = No` - (Yes replaces the scene with the blurred glow buffer on black, full strength.
+Only the additive effects and meshes that feed the bloom show up, so it tells at a glance whether
+the effect is running and what is feeding it. The UI still draws on top. `Debug view` in Game
+Options.)
+
+The Game Options controls need the `BloomGroupLabel`, `CheckBloom`, `TextEntryBloomStrength` and
+`CheckBloomDebug` windows in `OptionsMenu.wnd`; without them the keys still work from the file.
+
+Notes:
+* The glow source is a second draw of the additive particles into an offscreen target, so the
+effect costs fill rate on particle heavy scenes in proportion to how many additive particles are
+on screen.
+* Off while `AntiAliasing` is above 1, because DirectX 8 cannot redirect a multisampled scene into a
+texture. Turning anti-aliasing off brings it back without a restart.
+* Particles hidden behind terrain or buildings cast no glow, since the second draw shares the
+scene's depth buffer.
+* Additive meshes on skinned models (infantry and other bone deformed meshes) do not glow. Their
+vertices only exist for the duration of the normal draw, so there is nothing left to draw again.
+
+### Laser ground glow
+
+Each laser beam lights the terrain along its whole length with a row of small dynamic lights
+(up to eight per beam), so the ground under the beam picks up the beam color. The lights are
+terrain only, so units and buildings do not light up. They take the beam color (house colored
+when the laser asks for it), switch on and off with the beam and follow a continuous beam as its
+target moves. Roads are not lit, since road dynamic lighting is disabled in the engine.
+
+* `LaserRef = No` - (Yes turns the glow on. Also the `Lasers light the ground` checkbox in Game
+Options, where it applies on Accept without a restart.)
+
+`GameData.ini` tunes it for every laser, and a `W3DLaserDraw` module can override each key for
+its own laser with `GroundGlowColor`, `GroundGlowRadius` and `GroundGlowIntensity`. A module value
+above zero (or not black) wins, then the `GameData.ini` value, else the default named below.
+
+* `LaserGroundGlowColor = R:0 G:0 B:0` - (Light color. Black picks `OuterColor` when the laser
+has more than one beam, else `InnerColor`, since the inner color is usually a white core. The
+color is normalized to full brightness either way.)
+* `LaserGroundGlowRadius = 0` - (Reach of each light in world units. 0 uses twice the laser's
+`OuterBeamWidth`, floored at 5.)
+* `LaserGroundGlowIntensity = 70%` - (How strongly the color is added to the ground.)
+
+Note on small radii: the terrain is lit per vertex on a 10 unit grid, and the lights sit one
+radius apart with at most eight per beam. Below about 20 the lit vertices thin out into dots
+rather than a strip, and a long beam only gets its first `8 * radius` units lit.
+
+* The Game Options checkbox needs a `CheckLaserRef` window in `OptionsMenu.wnd`; without it the
+key still works from the file.
+* The terrain lights up to 64 dynamic lights a frame, for every kind of dynamic light.
 
 # ParticleSystem.ini
 
