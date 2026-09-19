@@ -212,6 +212,12 @@ none.)
 
 * `HealthBarDisplayMode = Classic` - (`Classic` | `Damaged` | `Always`. `Damaged` shows a bar only on
 hurt objects, `Always` shows one on everything.)
+* `AlliedDecalMode = House` - (`Hidden` | `House` | `Army`. Draws the ground decal of an ally's
+general power (nuke, scud storm, carpet bomb, gunship, paradrop and the like) once it fires, so allies
+see each other's targeting. `House` tints it in the ally's player color, `Army` in the faction color
+of the general they picked, `Hidden` keeps retail behavior where only your own decals show. Enemy
+decals stay hidden. Applies to the next power fired. The Game Options combo needs `ComboBoxAlliedDecals`
+and `AlliedDecalsLabel` windows in `OptionsMenu.wnd`; without them the key still works from the file.)
 * `NumericalHealth = No` - (Yes prints the hit points beside the health bar. Follows
 `HealthBarDisplayMode`, so the number appears exactly where a bar does.)
 * `SelectionCircle = No` - (Yes draws a green ring on the ground under selected objects. Retail draws
@@ -326,8 +332,8 @@ the map still go to everyone, but a command off the bar goes to the focused obje
 type, alone. Plain orders are the exception and always go to everyone, even when armed off the bar:
 move, attack move, guard, stop, scatter, cheer, formation, waypoints, enter, dock, repair and heal.
 A building placed from a focused dozer is built by it, and the other selected dozers go to help.
-Click a pushed in cameo again to go back to the group's common commands.
-* Right click a cameo to drop its unit, or its whole type, from the selection.
+* Right click the pushed in cameo to go back to the group's common commands. Right click any
+other cameo to drop its unit, or its whole type, from the selection.
 * Double click a cameo (or Ctrl+Shift+click it with `SmartSelectionUseMouse = No`) to keep only its
 unit, or its whole type, and drop everything else.
 * Tab and Shift+Tab (`SMART_SELECTION_NEXT_TYPE` / `SMART_SELECTION_PREV_TYPE` in
@@ -361,7 +367,8 @@ says it is ready, rather than being thrown away. The cooldown itself is untouche
 asked of `SpecialPowerModule::isReady` every frame rather than predicted, so a queued cast can never
 fire earlier than a manual one could.
 * Shift+click queues five units at once, from either the mouse or the hotkey. Shift+click on a
-queue entry cancels every queued unit of that type in the factory.
+queue entry cancels every queued unit of that type in the factory. Shift+click on a passenger
+cameo unloads every passenger of that type from the transport.
 
 ## Clipboard paste
 
@@ -447,7 +454,7 @@ vertices only exist for the duration of the normal draw, so there is nothing lef
 ### Laser ground glow
 
 Each laser beam lights the terrain along its whole length with a row of small dynamic lights
-(up to eight per beam), so the ground under the beam picks up the beam color. The lights are
+(up to twelve per beam), so the ground under the beam picks up the beam color. The lights are
 terrain only, so units and buildings do not light up. They take the beam color (house colored
 when the laser asks for it), switch on and off with the beam and follow a continuous beam as its
 target moves. Roads are not lit, since road dynamic lighting is disabled in the engine.
@@ -459,16 +466,18 @@ Options, where it applies on Accept without a restart.)
 its own laser with `GroundGlowColor`, `GroundGlowRadius` and `GroundGlowIntensity`. A module value
 above zero (or not black) wins, then the `GameData.ini` value, else the default named below.
 
-* `LaserGroundGlowColor = R:0 G:0 B:0` - (Light color. Black picks `OuterColor` when the laser
-has more than one beam, else `InnerColor`, since the inner color is usually a white core. The
-color is normalized to full brightness either way.)
+* `LaserGroundGlowColor = R:0 G:0 B:0` - (Light color. Black derives it from the beam: every
+beam layer's color weighed by its width, times the average color of the laser texture, so a
+textured laser with white ini colors still glows in its texture's hue. The color is normalized
+to full brightness either way.)
 * `LaserGroundGlowRadius = 0` - (Reach of each light in world units. 0 uses twice the laser's
-`OuterBeamWidth`, floored at 5.)
+`OuterBeamWidth`. Floored at 15.)
 * `LaserGroundGlowIntensity = 70%` - (How strongly the color is added to the ground.)
 
-Note on small radii: the terrain is lit per vertex on a 10 unit grid, and the lights sit one
-radius apart with at most eight per beam. Below about 20 the lit vertices thin out into dots
-rather than a strip, and a long beam only gets its first `8 * radius` units lit.
+The terrain is lit per vertex on a 10 unit grid, so the radius is floored at 15 to keep the lit
+vertices a strip rather than dots. The lights sit one radius apart with at most twelve per beam;
+a beam longer than that widens its lights until they meet and dims them by as much. Each light
+also reaches up to 10 units past its radius for a softer edge.
 
 * The Game Options checkbox needs a `CheckLaserRef` window in `OptionsMenu.wnd`; without it the
 key still works from the file.
@@ -1075,6 +1084,72 @@ Generals Online team.
 out by default in this fork.
 * The port is documented in detail in `PORT_NOTES.md` next to the GeneralsOnline
 sources, including every deliberate deviation from upstream.
+
+## Engine differences in the online build
+
+The online build follows the official Generals Online client in more than the network
+stack. These differences apply to the whole executable, skirmish and campaign included,
+and none of them exist in a normal Contra build.
+
+### 60 Hz simulation
+
+The game logic runs at 60 frames per second instead of 30, matching the official
+`gen_online_60hz` client. Unit speeds, reload times and every duration written in
+milliseconds are unchanged, because the engine converts them from the frame rate.
+Code that counted raw frames (turret turn rates, slow death arcs, particle keyframes,
+script timers, deploy animations) keeps its retail timing through a second 30 Hz frame
+counter, the same way Generals Online does it.
+
+Two things follow from this that the player should know:
+
+* Replays are only compatible within the same build. A replay from the 30 Hz build
+  will not play back in the 60 Hz build or the other way round; the game refuses it with
+  the usual version mismatch message.
+* The lowest render frame rate cap is 60, because the render rate can never sit below
+  the logic rate. The FPS presets that were below 60 are gone from the hotkey cycle.
+
+### Frame rate cap during online matches
+
+During an online match the render cap comes from Generals Online's `settings.json`
+(the same file the official client reads), so the whole match runs the way the official
+client would. The moment the match ends, the cap, the FPS limit switch and the camera
+scroll speed all return to Contra's own option values. The shell, skirmish and campaign
+never see the Generals Online values.
+
+### Observer overlay
+
+For spectators the player list gains four columns: science points, kills, losses and
+power surplus (drawn red while a player is short on power), plus the army name. A
+notification feed slides in on the left for general promotions, superweapon and
+generals power use, rank 3 and rank 5, an income of 10k a minute, GLA players gaining
+power, and a player losing all dozers and command centers. The control bar toggle
+hotkey hides and shows both together.
+
+`Options.ini` keys, all optional:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `ObserverNotificationFontSize` | `10` | Feed font size; `0` disables the feed |
+| `ObserverNotificationSpecialPowerUsage` | `yes` | Announce power use |
+| `ObserverNotificationSpecialPowerPurchase` | `yes` | Announce promotions |
+| `ObserverNotificationMilestone` | `yes` | Announce rank, income, power and dozer milestones |
+
+### Widescreen layouts and camera
+
+The user interface is laid out for a 1280x720 reference instead of 800x600, and the
+maximum camera height rises with the aspect ratio so a 16:9 screen sees as much of the
+map vertically as a 4:3 screen does. The layouts themselves come from a Generals Online
+install: the game prefers window files under `GeneralsOnlineGameData\` when they exist.
+Without that folder the control bar and sliders draw at the wrong scale, and with it
+the options menu is Generals Online's, which lacks Contra's own option controls. See
+`PORT_NOTES.md` for the status of the Contra layouts.
+
+### Replay analytics
+
+`-headless -replay <file> -exportStats` writes a gzip compressed JSON summary of the
+match next to the replay (players, build, kill, capture, energy and rank events, plus a
+time series), and `-statsUrl <url>` posts it. The flag refuses to run outside headless
+replay simulation.
 
 ## Runtime requirements
 
