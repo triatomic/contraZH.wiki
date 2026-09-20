@@ -151,9 +151,20 @@ behind it. Anything effectively dead now drops its pick bit, unless it is `ALWAY
 
 ## Jammed units deselect properly
 
-Setting `UNSELECTABLE` status (e.g. from a jam weapon) left the drawable in the selection list. After
-the status cleared, the unit appeared selected but the control bar did not respond, forcing the player
-to click elsewhere and reselect. `setStatus(UNSELECTABLE)` now deselects the drawable immediately.
+A jam weapon left its target in the selection list. The unit appeared selected but the control bar did
+not respond, forcing the player to click elsewhere and reselect. Jamming now deselects the unit as it
+lands.
+
+Only jamming does this. `UNSELECTABLE` on its own blocks a new selection click, which is its job, but
+it no longer empties the player's current selection - a slaved drone, a docking unit or a building you
+have just sold used to take the whole selection with it.
+
+A jammed unit also always gets control back. Whether the jam had worn off was worked out from the
+unit's current max health, so anything that moved that number - a promotion, a health upgrade - moved
+the threshold out from under the unit and left it jammed with nothing left to heal. The jam state is
+now tracked directly, and a unit that stops being jammable heals off a jam it already has instead of
+keeping it forever.
+
 This changes selection state, so it affects replays.
 
 ## Portable addons no longer block building
@@ -165,6 +176,31 @@ riding on its carrier, and the build check treated it as a held, immovable unit 
 part of the vehicle that would have driven off. Contained objects are now skipped by that check
 and only their carrier is judged, so an enemy or otherwise stuck carrier still blocks as before.
 This changes build legality, so it affects replays.
+
+## Units chasing a moving target now shoot it
+
+Ordering a fast unit onto a slower moving one used to produce a twitch instead of an attack. The
+unit drove up, and on the frame it tried to aim, the target had drifted a fraction past the edge of
+its range, so it gave up and drove up again. Against anything that kept moving it never got a shot
+off and simply died under return fire - Cyber Shredders, terrorist bikers and Demolishers were the
+usual victims. Players worked around it by issuing a move order and then attacking again.
+
+Underneath it the attacker was driving to the wrong place. Weapon range is measured between the
+edges of two units, but the spot a unit walked to while closing was measured from its target's
+centre and ignored how wide either of them was. The gap between those two numbers is roughly the
+attacker's own radius, so a unit arrived at a position it had itself judged to be in range, was told
+it was not, and set off again. The bigger the attacker and the smaller its target the worse it got,
+which is why a tank chasing infantry was the clearest case. Both now measure the same way.
+
+On top of that, a unit that has already closed tolerates a small amount of drift, about one
+pathfinding cell, before deciding the target has escaped. Deciding whether to *start* an attack
+still uses the exact weapon range, so nothing gains reach, and the shot itself allows the same
+slack - otherwise a unit committed to a shot that was then silently discarded, leaving it locked on
+a target it never damaged. When a unit does fall behind it also stops as soon as a shot opens up,
+rather than walking out a firing position its target has already left.
+
+Units without turrets gain the most, since they have to stop and turn the hull to fire at all. This
+changes when units fire, so it affects replays.
 
 # Game Setup
 
@@ -222,6 +258,11 @@ and `AlliedDecalsLabel` windows in `OptionsMenu.wnd`; without them the key still
 `HealthBarDisplayMode`, so the number appears exactly where a bar does.)
 * `SelectionCircle = No` - (Yes draws a green ring on the ground under selected objects. Retail draws
 nothing there; selection is only a brief tint flash on the model.)
+* `DefensesRangeCircle = No` - (Yes draws a ring showing the attack range of an armed structure while
+you are positioning it, so you can see what a defense covers before committing to the spot. Any
+structure with a weapon, not only base defenses. The ring is the widest reach of any weapon the
+structure can ever field, including the ones it only gets from an upgrade. Walls and other line built
+pieces each get their own ring.)
 * `ObjectDecals = Yes` - (No suppresses the ground decals objects ask for with `DisplayDecal`.
 On by default, since a template only gets one when it asks. Independent of the 2D and 3D shadow
 settings, because the decal is an aura marker rather than a shadow.)
@@ -255,8 +296,11 @@ textures themselves rather than drawn as their own radar layer, so by the time t
 road cell it is indistinguishable from the ground around it. Bridges do still draw in their own
 colour, since those come from the bridge list rather than the terrain.
 
-Note: `SelectionCircle` needs a mod-side `PlainRingSelection.tga` — a white or greyscale ring with
-alpha, tinted green at runtime. Until it exists the ring simply does not draw.
+Note: `SelectionCircle` and `DefensesRangeCircle` need a mod-side `PlainRingSelection.tga` — a white
+or greyscale ring with alpha, tinted at runtime. Until it exists the ring simply does not draw.
+
+Note: the `DefensesRangeCircle` checkbox needs a `CheckDefensesRangeCircle` window in
+`OptionsMenu.wnd`; without it the key still works from the file.
 
 Note: `DisplayDecal` likewise needs a mod-side `.tga`, named by `DecalTexture`. There is no default
 texture for it, so an object that asks for a decal without naming one simply does not draw it.
@@ -462,22 +506,22 @@ target moves. Roads are not lit, since road dynamic lighting is disabled in the 
 * `LaserRef = No` - (Yes turns the glow on. Also the `Lasers light the ground` checkbox in Game
 Options, where it applies on Accept without a restart.)
 
-`GameData.ini` tunes it for every laser, and a `W3DLaserDraw` module can override each key for
-its own laser with `GroundGlowColor`, `GroundGlowRadius` and `GroundGlowIntensity`. A module value
+`GameData.ini` tunes the color and intensity for every laser, and a `W3DLaserDraw` module can
+override each for its own laser with `GroundGlowColor` and `GroundGlowIntensity`. A module value
 above zero (or not black) wins, then the `GameData.ini` value, else the default named below.
 
 * `LaserGroundGlowColor = R:0 G:0 B:0` - (Light color. Black derives it from the beam: every
 beam layer's color weighed by its width, times the average color of the laser texture, so a
 textured laser with white ini colors still glows in its texture's hue. The color is normalized
 to full brightness either way.)
-* `LaserGroundGlowRadius = 0` - (Reach of each light in world units. 0 uses twice the laser's
-`OuterBeamWidth`. Floored at 15.)
 * `LaserGroundGlowIntensity = 70%` - (How strongly the color is added to the ground.)
 
-The terrain is lit per vertex on a 10 unit grid, so the radius is floored at 15 to keep the lit
-vertices a strip rather than dots. The lights sit one radius apart with at most twelve per beam;
-a beam longer than that widens its lights until they meet and dims them by as much. Each light
-also reaches up to 10 units past its radius for a softer edge.
+Each light reaches as far as the laser's `OuterBeamWidth`, or `GroundGlowRadius` on the
+`W3DLaserDraw` module when that is set. The terrain is lit per vertex on a 10 unit grid, so that
+reach is floored at 15 to keep the lit vertices a strip rather than dots. The lights sit one
+radius apart with at most twelve per beam; a beam longer than that widens its lights until they
+meet and dims them by as much. Each light also reaches up to 6 units past its radius for a
+softer edge.
 
 * The Game Options checkbox needs a `CheckLaserRef` window in `OptionsMenu.wnd`; without it the
 key still works from the file.
@@ -979,6 +1023,74 @@ whose queue or parking is full hands the rest to the next one, and the batch sto
 or the unit's per player limit runs out.
 * Shift+click an upgrade to queue it on the five producers that would finish it first.
 * Shift+click a queue entry to cancel that type in every selected producer.
+
+# New Behavior Modules
+
+## TimeOfDayOverrideUpdate
+
+Switches the map's time of day. It is not a superweapon of its own: it rides along on something that
+already exists, so any existing special power can be made to bring on the night.
+
+It works two ways. Attached to the structure that fires a special power it switches when that power
+is launched, and `Duration` decides how long the change lasts. Attached instead to an object the
+power creates, with `ActivateOnCreate`, it switches as soon as that object exists and holds the
+change until it dies - which for something like a storm that lingers over its target means the night
+lasts exactly as long as the storm does, with no duration to keep in step with it.
+
+```
+Behavior = TimeOfDayOverrideUpdate ModuleTag_TODOverride01
+  SpecialPowerTemplate = SuperweaponScudStorm  ; optional, see below
+  TimeOfDay            = NIGHT
+  FallbackTimeOfDay    = AFTERNOON
+  Duration             = 60000
+End
+```
+
+Or on an object the power creates, where the effect itself decides how long the night lasts:
+
+```
+Behavior = TimeOfDayOverrideUpdate ModuleTag_TODOverride01
+  TimeOfDay        = NIGHT
+  ActivateOnCreate = Yes
+End
+```
+
+* `SpecialPowerTemplate` - (Only react to this power. Leave it out and the module reacts to every
+special power the object fires. Not used when `ActivateOnCreate` is set.)
+* `TimeOfDay = NIGHT` - (`MORNING` | `AFTERNOON` | `EVENING` | `NIGHT`. What the world switches to.)
+* `FallbackTimeOfDay = AFTERNOON` - (Where a timed switch returns to when the map's own time of day
+is already `TimeOfDay`, since going back to it would leave the world where the switch put it. Only
+a revert target, never something the power switches to.)
+* `Duration = 0` - (In milliseconds. `0` makes the switch permanent, and firing again toggles it
+back. Any other value reverts to the original time of day after that long. Ignored when
+`ActivateOnCreate` is set, since the object's own lifetime is the duration.)
+* `ActivateOnCreate = No` - (Yes switches the moment the object carrying the module is created and
+puts it back when that object dies, instead of waiting for a special power to fire. For an object
+created by a superweapon this ties the change to the weapon's effect rather than to its launch.)
+
+The switch is a real time of day change, not a lighting tint, so it brings everything night owns
+with it: the map author's own night lighting, night model variants such as headlights, the night
+ambient sounds, the night sky and water, and the night player indicator colours. Maps store lighting
+for all four times of day, so a daytime map already carries the night palette its author chose.
+
+Notes:
+* Without `ActivateOnCreate` the switch lands when the power is **launched**, not when it hits.
+* A map that already sits at `TimeOfDay` is left alone. The power still fires, it just has no time
+of day change to make, so a night bringing superweapon never brings daylight instead.
+* Time of day is global, so it changes the view for every player and every observer, not just the
+firing player.
+* Several objects can hold the change at once. A second one arriving joins the first rather than
+starting over, and the world only goes back when the last of them lets go, so overlapping strikes
+never cut each other's night short.
+* It happens in the simulation on all machines at once, so it is multiplayer and replay safe. Nothing
+about it feeds back into the simulation - lighting and models are presentation only.
+* A timed switch that is still running when the firing structure dies reverts rather than sticking.
+
+Switching at runtime also relights the trees, building bibs, bridges and roads, which the engine
+previously left with their baked daytime lighting. Roads needed one more step: they were relit, but
+the new colours only reached the screen when a road moved in or out of view, so they kept their
+daytime look until the camera happened to travel far enough. The debug time of day hotkey picks up
+the same fixes, and now refreshes player indicator colours as well.
 
 # Drag Selection
 
