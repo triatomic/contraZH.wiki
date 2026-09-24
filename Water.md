@@ -45,6 +45,13 @@ the swell picture below shows the ripple pattern.
 
 * `ShaderWaterReflection = 3.0` - (Scales the sky reflection. 0 turns it off.)
 * `ShaderWaterSpecular = 1.0` - (Scales the sun glint. 0 turns it off.)
+* `ShaderWaterSpecularSpread = 1.0` - (Widens the sun glint. The glint is the sun's reflection, so it
+only shows when the camera looks toward the sun, and most maps light from behind the default view.
+A wider glint catches more view angles and turns from a sharp sparkle into a broad sheen. Raise
+`ShaderWaterSpecular` with it to keep the sparkle bright.)
+* `ShaderWaterVirtualSun = No` - (Yes glints off a sun placed ahead of the camera at the map sun's
+height, so the sparkle shows from every view. The glint then turns with the camera and no longer
+matches the direction of shadows and lighting. Only the glint moves.)
 * `ShaderWaterRefraction = 0.015` - (How far the waves bend the seabed, as a fraction of the screen.)
 * `ShaderWaterWaveScale = 160` - (World units one wave pattern covers. Higher gives broader waves.)
 * `ShaderWaterWaveStrength = 0.3` - (Steepness of the waves. Drives glint, reflection and bending.)
@@ -60,7 +67,9 @@ edges, but their ripples and foam are shifted.
 * `ShaderWaterStochasticSize = 100` - (World units between neighbouring cells. Smaller breaks the
 pattern up more but blends more of the surface. 0 turns it off.)
 * `ShaderWaterStochasticSharpness = 3` - (Narrows the blend between cells. 1 blends everywhere and
-softens the textures, higher keeps each cell's texture crisp up to a narrower seam.)
+softens the textures, higher keeps each cell's texture crisp up to a narrower seam. Between 0 and 1
+the blend spreads further. 0 mixes all three cells evenly and negative values favour the farther
+cells, and both show the cell edges as seams.)
 
 ## Animation
 
@@ -125,11 +134,13 @@ One block. `map.ini` can override any of these keys for its map.
 | `ShaderWaterClarity` | number | `1.0` | `0.1` - `10` | Scales `TransparentWaterDepth` for how deep the seabed shows. |
 | `ShaderWaterReflection` | number | `3.0` | `0` - `10` | `0` turns the sky reflection off. Reflection is capped at 80% **(hard)**, so higher values only spread that cap to steeper views. |
 | `ShaderWaterSpecular` | number | `1.0` | `0` - `5` | `0` turns the sun glint off. Above `5` the glint washes out to white. |
+| `ShaderWaterVirtualSun` | Yes/No | `No` | - | `Yes` glints off a sun ahead of the camera at the map sun's height, so the sparkle shows from every view. |
+| `ShaderWaterSpecularSpread` | number | `1.0` | `0.1` **(hard)** - `16` | Widens the sun glint so it shows at more view angles. Below `1` it narrows. Above `16` the glint turns into a haze over the whole surface. |
 | `ShaderWaterRefraction` | number | `0.015` | `0` - `0.1` | Fraction of the screen the waves bend the seabed by. `0` turns it off. Above `0.05` smears. |
 | `ShaderWaterWaveScale` | number | `160` | `1` **(hard)** - `2000` | World units one ripple pattern covers. Below `50` the ripples shimmer, above `2000` they are too broad to see. |
 | `ShaderWaterWaveStrength` | number | `0.3` | `0` - `2` | Ripple steepness. `0` is flat. Above `2` the surface turns to glitter. |
 | `ShaderWaterStochasticSize` | number | `100` | `0`, or `30` - `1000` | World units between the cells that shift the textures to hide their tiling. `0` turns it off. Below `30` the textures blur, above `1000` the pattern shows within a cell. |
-| `ShaderWaterStochasticSharpness` | number | `3` | `1` **(hard)** - `16` | Narrows the blend between cells. `1` softens the textures, above `16` the cell edges show. |
+| `ShaderWaterStochasticSharpness` | number | `3` | `-15` **(hard)** - `16`, looks right from `1` | Narrows the blend between cells. `1` softens the textures, above `16` the cell edges show. `0` and below show seams along the cell edges. |
 | `ShaderWaterFoamDepth` | number | `6` | `0` - `30` | Depth where shore foam fades out. `0` turns foam off. |
 | `ShaderWaterSwellHeight` | number | `3.0` | `0` - `10` | Height of the vertex waves in world units. `0` turns them off. Waves shrink in water shallower than twice this. Above `10` they cut into hulls. |
 | `ShaderWaterSwellScale` | number | `700` | `1` **(hard)** - `3000` | World units one swell pattern covers. Below `200` the swell looks choppy, above `3000` it is too broad to see. |
