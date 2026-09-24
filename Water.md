@@ -20,6 +20,11 @@ The water colour and texture still come from `StandingWaterColor`, `StandingWate
 time of day `DiffuseColor`. Tuned in the `WaterTransparency` block of `Water.ini`, and per map in
 `map.ini`.
 
+Cheat builds reload `Data\INI\Water.ini` about half a second after it is saved, so the water can be
+tuned with a map running. The saved values win over the map's `map.ini` until the map loads again.
+A deleted key keeps its value until a restart, skybox textures need a restart, and a file with an
+error is skipped until the next save.
+
 ## Depth and colour
 
 ![Depth, colour and foam](images/water-depth.svg)
@@ -43,6 +48,12 @@ the swell picture below shows the ripple pattern.
 * `ShaderWaterRefraction = 0.015` - (How far the waves bend the seabed, as a fraction of the screen.)
 * `ShaderWaterWaveScale = 160` - (World units one wave pattern covers. Higher gives broader waves.)
 * `ShaderWaterWaveStrength = 0.3` - (Steepness of the waves. Drives glint, reflection and bending.)
+
+## Animation
+
+* `WaterAnimationFps = 0` - (Moves the water as if the game ran at this rate, 30 to 60. Without it
+the water speeds up with the frame rate when the game logic is uncapped. 30 gives the original
+speed. 0 moves the water every frame.)
 
 ## Swell
 
@@ -86,6 +97,9 @@ it the swell uses the built-in waves.)
 
 # Notes
 
+* Many maps pick their own `StandingWaterTexture` in `map.ini`, such as `twwater01trop.tga` on
+tropical maps, `twwater01ice.tga` on winter maps and `twlava.tga` for lava. To change such a map's
+water, replace that texture; its `_nrm.dds` and `_hgt.dds` follow its name.
 * The sky in the reflection is the map's skybox (`SkyboxTexture*` in `WaterTransparency`), dimmed by
 the map's lighting.
 * One water height is mirrored at a time, that of the flat water under the middle of the view. Water
