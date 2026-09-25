@@ -36,7 +36,14 @@ line. 0 gives a hard shore edge. Same key as the old water.)
 * `ShaderWaterOpacity = 0.95` - (Opacity of deep water, replacing `TransparentWaterMinOpacity` for shader
 water. 0 uses `TransparentWaterMinOpacity` instead.)
 * `ShaderWaterClarity = 1.0` - (Scales `TransparentWaterDepth`. Higher sees deeper.)
-* `ShaderWaterFoamDepth = 6` - (Depth where shore foam fades out. 0 turns foam off.)
+* `ShaderWaterFoamDepth = 6` - (Depth where shore foam fades out. 0 turns foam off, crest foam included.)
+* `ShaderWaterFoamReach = 15` - (World units from land within which water foams as if it were at
+the shore, so pier walls, jetties and cliffs rising out of deep water gather foam. 0 leaves foam to
+the depth alone.)
+* `ShaderWaterFoamScale = 150` - (World units one foam pattern covers up close. Further away the
+pattern doubles in size each time a pixel covers twice the ground, fading between sizes, so the foam
+stays readable at any zoom.)
+* `ShaderWaterFoamStrength = 0.5` - (Brightness of the foam. 1 is full white web, 0 turns foam off.)
 
 ## Surface
 
@@ -67,9 +74,17 @@ edges, but their ripples and foam are shifted.
 * `ShaderWaterStochasticSize = 100` - (World units between neighbouring cells. Smaller breaks the
 pattern up more but blends more of the surface. 0 turns it off.)
 * `ShaderWaterStochasticSharpness = 3` - (Narrows the blend between cells. 1 blends everywhere and
-softens the textures, higher keeps each cell's texture crisp up to a narrower seam. Between 0 and 1
-the blend spreads further. 0 mixes all three cells evenly and negative values favour the farther
-cells, and both show the cell edges as seams.)
+softens the textures, higher keeps each cell's texture crisp up to a narrower seam. Below 1 the
+blend spreads a little further, easing to its softest at -15, and never shows the cell edges.)
+* `ShaderWaterStochasticRandom = 1` - (How far each cell shifts the textures. 1 shifts them anywhere,
+smaller values keep neighbouring cells closer alike, and 0 leaves the plain repeating textures.)
+* `ShaderWaterStochasticRotation = 1` - (How far each cell also turns the water texture. 1 turns it
+up to 170 degrees either way, and 0 only shifts it. The texture drifts the same way in every cell.
+Only the lake and sea swell builds turn it; rivers, foam and ripples are shifted alone.)
+* `ShaderWaterStochasticSeabed = Yes` - (The same cells also shift and turn the terrain textures under
+standing water, fading in below the waterline over `TransparentWaterDepth`. Cliffs keep their own
+texturing, and ground under rivers is left as it is. Terrain chunks with standing water draw through
+their own shaders, which take six point lights instead of nine. No turns it off.)
 
 ## Animation
 
@@ -140,8 +155,14 @@ One block. `map.ini` can override any of these keys for its map.
 | `ShaderWaterWaveScale` | number | `160` | `1` **(hard)** - `2000` | World units one ripple pattern covers. Below `50` the ripples shimmer, above `2000` they are too broad to see. |
 | `ShaderWaterWaveStrength` | number | `0.3` | `0` - `2` | Ripple steepness. `0` is flat. Above `2` the surface turns to glitter. |
 | `ShaderWaterStochasticSize` | number | `100` | `0`, or `30` - `1000` | World units between the cells that shift the textures to hide their tiling. `0` turns it off. Below `30` the textures blur, above `1000` the pattern shows within a cell. |
-| `ShaderWaterStochasticSharpness` | number | `3` | `-15` **(hard)** - `16`, looks right from `1` | Narrows the blend between cells. `1` softens the textures, above `16` the cell edges show. `0` and below show seams along the cell edges. |
-| `ShaderWaterFoamDepth` | number | `6` | `0` - `30` | Depth where shore foam fades out. `0` turns foam off. |
+| `ShaderWaterStochasticSharpness` | number | `3` | `-15` **(hard)** - `16` | Narrows the blend between cells. `1` softens the textures, below `1` softens them a little more, above `16` the cell edges show. |
+| `ShaderWaterStochasticRandom` | number | `1` | `0` - `1` **(hard)** | How far each cell shifts the textures. `0` leaves the plain repeating textures. |
+| `ShaderWaterStochasticRotation` | number | `1` | `0` - `1` **(hard)** | How far each cell turns the water texture, up to 170 degrees either way at `1`. Lakes and seas with swell only. |
+| `ShaderWaterStochasticSeabed` | Yes/No | `Yes` | - | `Yes` also hex-tiles the terrain under standing water. Needs pixel shader 2.0a. |
+| `ShaderWaterFoamDepth` | number | `6` | `0` - `30` | Depth where shore foam fades out. `0` turns foam off, crest foam included. |
+| `ShaderWaterFoamReach` | number | `15` | `0` - `40` | World units from land within which water foams as at the shore. `0` leaves foam to the depth alone. |
+| `ShaderWaterFoamScale` | number | `150` | `1` **(hard)** - `600` | World units one foam pattern covers up close. It doubles further out, so the foam stays readable at any zoom. |
+| `ShaderWaterFoamStrength` | number | `0.5` | `0` **(hard)** - `2` | Brightness of the foam. `0` turns it off. |
 | `ShaderWaterSwellHeight` | number | `3.0` | `0` - `10` | Height of the vertex waves in world units. `0` turns them off. Waves shrink in water shallower than twice this. Above `10` they cut into hulls. |
 | `ShaderWaterSwellScale` | number | `700` | `1` **(hard)** - `3000` | World units one swell pattern covers. Below `200` the swell looks choppy, above `3000` it is too broad to see. |
 | `ShaderWaterSwellSpeed` | number | `30` | `-200` - `200` | World units a second the swell drifts. `0` holds it still. Negative reverses it. |
