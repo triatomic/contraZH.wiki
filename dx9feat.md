@@ -5,6 +5,15 @@ Options live in `Options.ini` and the advanced display options; tuning keys live
 `GameData.ini`. Bloom, vertical sync and laser ground glow work on both builds and are on
 [contraZH Changes](contraZH-Changes.md#rendering).
 
+Cheat builds reload `Data\INI\GameData.ini` about half a second after it is saved, so these tuning
+keys can be adjusted with a map running: `UnitSpecularIntensity`, `UnitSpecularPower`,
+`UnitBumpHeight`, `UnitNormalMapStrength`, `TerrainNormalMapStrength`, `UnitEmissiveIntensity`,
+`UnitEmissiveNightIntensity`, `SoftParticleDistance`, `AmbientOcclusionRadius`,
+`AmbientOcclusionStrength` and the `Flame`, `Haze`, `Electric` and `Laser` tuning keys. Other `GameData.ini` keys keep their
+value until a restart. The saved values win over a map's `map.ini` until the map loads again. A
+deleted key keeps its value until a restart, and a file with an error applies only the keys above
+the error until the next save.
+
 ## Shadow mapping
 
 Sun shadows from a shadow map replace stencil volumes on vehicles and buildings and blob decals
@@ -71,7 +80,9 @@ brightness (light = raised, so painted markings emboss too). A normal map sits b
 Tuned in the mod's `GameData.ini`:
 
 * `UnitBumpHeight = 0.15` - (How far, in world units, full brightness rises on textures without
-a normal map. 0 leaves them flat, so only textures with normal maps get detail.)
+a normal map. 0 leaves them flat, so only textures with normal maps get detail. The bumps come
+from a slightly blurred copy of the texture and stay smooth up close, and sharp brightness edges
+such as paint lines and team colour borders emboss only softly.)
 * `UnitNormalMapStrength = 1.0` - (Scales the tilt of authored normal maps. Above 1 exaggerates
 them, below 1 softens them.)
 
@@ -113,8 +124,9 @@ Notes:
 ## Per-pixel dynamic lights
 
 Explosion flashes, muzzle flashes, laser glow and other dynamic lights are drawn per pixel, so they
-light the ground in smooth circles and follow its bumps. Vehicles and structures near them are lit
-the same way. Needs the Direct3D 9 build and shader model 2.0a; other cards keep the old lighting.
+light the ground in smooth circles and follow its bumps. Roads, bridges, vehicles, structures and
+infantry near them are lit the same way. Needs the Direct3D 9 build and shader model 2.0a; other
+cards keep the old lighting.
 
 * `DynamicLights = Yes` - (No turns off every dynamic light: explosion and muzzle-flash pulses, laser
 ground glow and the police car's lights. Also `Dynamic lights` in the advanced display options.
@@ -124,11 +136,19 @@ lights` in the advanced display options, greyed out while dynamic lights are off
 `CheckPixelLights` in `OptionsMenu.wnd` for the menu control.)
 
 Notes:
-* Each frame the lights nearest the middle of the view are drawn per pixel, nine on the terrain
-and eight on vehicles and structures. A light whose reach covers the middle counts as nearest. The
-rest keep the old lighting, which lights the terrain by its corners, so large ones look blocky.
-* Infantry, flat terrain and roads keep the old lighting.
-* Launch with `CONTRA_PIXELLIGHTS=1` to limit per-pixel lights to the terrain, or `0` to turn them off.
+* Every draw picks its own lights, so a busy battle can light the whole screen per pixel:
+  * The terrain draws in patches of 32 by 32 cells, each taking nine lights.
+  * Each vehicle, structure or soldier takes the eight brightest where it stands.
+  * Each bridge takes nine.
+  * Roads take the nine lights nearest the middle of the view.
+* The lights nearest the middle of the view go first, up to 64 at once. A light whose reach covers
+the middle counts as nearest.
+* A light that would overfill a terrain patch stays on the old lighting, which lights the terrain
+by its corners, so large ones look blocky. Objects light those past their eight the old way too.
+* Infantry and other units without a sun highlight stay matte. They take only the lights.
+* Roads, bridges, the third texture where three meet, and flat terrain mode had no dynamic lighting
+before, so they show none without shader model 2.0a.
+* Launch with `CONTRA_PIXELLIGHTS=1` to limit per-pixel lights to the ground, or `0` to turn them off.
 
 ## Soft particles
 
@@ -149,6 +169,184 @@ Notes:
 against the ground only, since a multisampled depth buffer cannot be read.
 * Ground-aligned and alpha-tested sprites keep their edges.
 * Launch with `CONTRA_SOFTPARTICLES=2` to fade against the ground only, or `0` to turn the fade off.
+
+## Flame shading
+
+Flame weapon fire flickers, licks and breaks up at its edges, and glows white-hot where it is
+brightest. The air behind it shimmers. Blue, green and other coloured flames keep their colour.
+Needs the Direct3D 9 build and a shader model 2 card; the shimmer also needs `Heat Effects` on.
+
+* `FlameShaders = Yes` - (No draws flames as plain sprites. Options.ini only, no menu control.)
+
+Picked per particle system in `ParticleSystem.ini`:
+
+* `FlameShader = Auto` - (Default. On when the system rides a projectile whose weapon has
+`DamageType = FLAME`, such as the Dragon tank, Immolator and flame tower sprays. `Yes` turns it on
+for any system, such as muzzle flames, burning buildings and fire fields. `No` turns it off.)
+
+Tuned in the mod's `GameData.ini`. The same keys in a `ParticleSystem` block override them for
+that system alone:
+
+* `FlameWarp = 0.04` - (How far the noise pushes the texture lookup, in texture widths. Higher licks
+more.)
+* `FlameHeat = 2.2` - (How fast bright parts run to white. 0 keeps the flame's own colour.)
+* `FlameFlicker = 0.3` - (How far brightness swings, as a fraction. 0 is steady.)
+* `FlameBreakup = 1` - (How much the faint fringe breaks up. 0 keeps clean edges.)
+* `FlameNoiseSize = 20` - (World units across one tile of flame noise. Smaller gives finer tongues.)
+* `FlameRise = 0.8` - (Noise tiles the flame pattern climbs per second.)
+* `HazeBend = 1.2` - (How far the haze bends the scene, in world units at the flame. The main
+strength control; past about 4 edges smear.)
+* `HazeSize = 1.5` - (Haze sprite size as a multiple of the flame sprite's.)
+* `HazeLift = 0.3` - (How far the haze sits above the flame, as a multiple of the sprite's size.)
+* `HazeNoiseSize = 14` - (World units across one tile of haze noise. Larger gives slower, broader
+waves.)
+* `HazeRise = 1.1` - (Noise tiles the shimmer climbs per second.)
+* `HazeMask = 2` - (How quickly faint parts of the flame reach full haze strength.)
+
+```
+ParticleSystem TankDragonMuzzleFlame
+  ...
+  FlameShader = Yes
+  FlameFlicker = 0.5
+  HazeBend = 2.5
+End
+```
+
+Notes:
+* A key a `ParticleSystem` block leaves out keeps the `GameData.ini` value.
+* Systems with settings of their own draw apart from other flames, so keep overrides to the systems
+that need them.
+* The `GameData.ini` keys reload while the game runs in cheat builds, as described at the top of this
+page. `ParticleSystem.ini` overrides take effect on the next launch.
+* Slave systems follow their master, and a system a particle carries follows that particle's system.
+* Streaks, projectile streams, volume particles and terrain-conforming particles stay plain.
+* On a card without shader model 2.0a, flames keep their shading but lose the soft fade.
+* Launch with `CONTRA_FLAMESHADER=1` to drop the shimmer, or `0` to turn flame shading off.
+
+## Electric shading
+
+Tesla, lightning and EMP sparks and flares crackle. Thin arcs jump across each sprite many times a
+second, in its own colour taken halfway to white, while the sprite jitters and its brightness strobes.
+Ported from Red Alert 3's tesla shader. Needs the Direct3D 9 build and a shader model 2 card.
+Each key is pictured on [Electric & Laser Shading](Electric-&-Laser-Shading.md#electric-shading).
+
+* `ElectricShaders = Yes` - (No draws electric sprites plain. Options.ini only, no menu control.)
+
+Picked per particle system in `ParticleSystem.ini`:
+
+* `ElectricShader = Auto` - (Default. On when the system's `ParticleName` texture is listed in
+`GameData.ini`'s `ElectricParticleTextures`. `Yes` turns it on for any system, `No` turns it off.)
+
+Listed and tuned in the mod's `GameData.ini`:
+
+* `ElectricParticleTextures = TeslaBlast.tga ...` - (Textures whose systems turn electric. Each line
+adds to the list, so a long list can span several lines. Read at launch.)
+* `ElectricArcs = 1.5` - (Arc brightness. 0 turns the arcs off.)
+* `ElectricArcSharpness = 10` - (Lower gives broad glowing bands, higher thin threads.)
+* `ElectricNoiseSize = 40` - (World units across one tile of arc noise. Smaller gives more, closer arcs.)
+* `ElectricJitter = 0.03` - (How far the texture jumps each crackle, in texture widths.)
+* `ElectricFlicker = 0.6` - (How far brightness swings, as a fraction. 0 is steady.)
+* `ElectricRate = 15` - (Crackles per second. 0 freezes the arcs.)
+
+```
+ParticleSystem EMPRing
+  ...
+  ElectricShader = Yes
+End
+```
+
+Notes:
+* Arcs lie in the view plane and are sized in world units, so ground-aligned rings and bolts, which
+the pitched camera sees at a slant, crackle with the same arcs as upright sprites. Big effects carry
+more arcs than small sparks.
+* Past the default camera's distance, `CameraHeight` over the sine of `CameraPitch`, arcs widen with
+depth, so they stay visible at the top of the screen and when zoomed out.
+* A system that is both flame and electric draws as flame.
+* Streaks such as `TeslaTrail.tga`, volume particles, terrain-conforming particles and multiplied
+sprites stay plain.
+* Launch with `CONTRA_ELECTRICSHADER=0` to turn electric shading off.
+
+## Laser shading
+
+Laser beams burn white-hot along their axis and glow out in their own colour. The core wavers in
+width, pulses of brightness run along the beam towards its target, and the flat edges of the beam
+melt into glow. Beams also fade where they meet the ground, like soft particles. Needs the Direct3D 9
+build and a shader model 2 card. Each key is pictured on
+[Electric & Laser Shading](Electric-&-Laser-Shading.md#laser-shading).
+
+* `LaserShaders = Yes` - (No draws lasers plain. Options.ini only, no menu control.)
+
+Beams from `W3DLaserDraw` get it by default. Turned off per beam in the draw module:
+
+* `LaserShader = Yes` - (Default. `No` draws the beam plain, for beams that are not lasers, such as
+the hacker's `EXBinaryStream32.tga` data stream.)
+
+Laser streaks from particle systems are picked in `ParticleSystem.ini`:
+
+* `LaserShader = Auto` - (Default. On when the system is `Type = STREAK` and its `ParticleName` texture
+is listed in `GameData.ini`'s `LaserParticleTextures`. `Yes` turns it on for any streak system, `No`
+turns it off.)
+
+Listed and tuned in the mod's `GameData.ini`:
+
+* `LaserParticleTextures = EXRedLaser.dds ...` - (Streak textures whose systems draw as lasers. Each
+line adds to the list, so a long list can span several lines. Read at launch.)
+* `LaserCore = 1.2` - (Core brightness. 0 turns the core off.)
+* `LaserCoreWidth = 0.25` - (Core width, as a fraction of the beam's half width.)
+* `LaserShimmer = 0.3` - (How far the core's width wavers, as a fraction. 0 keeps it steady, 1 at most.)
+* `LaserPulse = 0.4` - (How far brightness swings along the beam, as a fraction. 0 is steady.)
+* `LaserPulseSize = 120` - (World units across one tile of pulse noise. Smaller gives more, closer pulses.)
+* `LaserPulseSpeed = 400` - (World units a second the pulses travel. 0 freezes them.)
+* `LaserDebug = No` - (Yes subtracts shaded beams from the scene instead of adding them, so they
+show dark on any background. Plain beams stay bright, which also shows which beams are shaded.)
+
+```
+ParticleSystem Red_BurstLaserTrail
+  ...
+  Type = STREAK
+  LaserShader = Yes
+End
+```
+
+Notes:
+* A beam's own texture still gives it its colour and shape. The shader adds the core, the pulses and
+the soft edges on top.
+* Beams made of several `NumBeams` layers get a core in every layer, so the axis runs brightest.
+* Pulses are fixed along the beam in the world, so they keep flowing smoothly while the shooter moves.
+* Sprite particles, such as laser muzzle flares, stay plain.
+* Launch with `CONTRA_LASERSHADER=0` to turn laser shading off.
+
+## Laser ground glow
+
+Laser beams light the ground per pixel, with one light shaped like the beam. The light fades with
+the distance to the nearest point on the beam, so a beam skimming the ground lights a bright strip
+and a beam climbing into the sky lights only the ground near the shooter. Slopes facing the beam
+catch more light, and the laser shader's pulses brighten the ground as they pass. The Direct3D 8
+build keeps the strip of dynamic lights described in
+[Laser ground glow](contraZH-Changes.md#laser-ground-glow). Needs a shader model 2 card. Each key is
+pictured on [Electric & Laser Shading](Electric-&-Laser-Shading.md#laser-ground-glow).
+
+Uses the same switches and keys as the Direct3D 8 glow: `LaserRef`, `DynamicLights`,
+`LaserGroundGlowColor`, `LaserGroundGlowIntensity`, `LaserGroundGlowRadius`, and `GroundGlowColor`,
+`GroundGlowIntensity` and `GroundGlowRadius` on the `W3DLaserDraw` module. Shaped further in the
+mod's `GameData.ini`:
+
+* `LaserGroundGlowFalloff = 2` - (How fast the light fades with distance from the beam, as a power.
+Higher gives a tight bright core, lower a broad wash.)
+* `LaserGroundGlowWrap = 0.5` - (Light on ground facing away from the beam, from 0 to 1. 0 lights
+only slopes facing it, 1 lights all ground evenly.)
+* `LaserGroundGlowDebug = No` - (Yes darkens the ground by as much as the glow would light it, so the
+light's reach and shape show as a shadow.)
+
+Notes:
+* The light lights the ground's own colour, measured against the map's terrain lighting, so red
+ground turns redder and a dark night map lights up as much as a bright day.
+* The light reaches `GroundGlowRadius` on the module, else `LaserGroundGlowRadius`, else 1.25 times
+the laser's `OuterBeamWidth`, at least 15. It is counted from the beam in three dimensions.
+* Lasers no longer take dynamic lights, so the per-pixel lights stay free for explosions and
+muzzle flashes.
+* Water covers the glow on ground beneath it. Units and buildings are not lit.
+* Launch with `CONTRA_LASERGLOW=0` to go back to the dynamic lights.
 
 ## Ambient occlusion
 
@@ -191,8 +389,8 @@ build and a shader model 3 card; other cards draw as before.
 
 Notes:
 * These still draw one at a time: infantry and other skinned meshes, fading units, camera-facing
-sprites, objects lit by point or dynamic lights, and objects under shroud, jamming, frozen or heat
-vision overlays.
+sprites, objects lit by point lights or by more dynamic lights than they draw per pixel, and
+objects under shroud, jamming, frozen or heat vision overlays.
 * The `CONTRA_INSTANCING` environment variable helps track down rendering faults: `0` turns it off,
 `1` limits it to the shadow map, `2` adds main view objects without shadow or highlight passes, and
 `3` (the default) covers everything.
@@ -205,8 +403,8 @@ shader model 2 card; other cards skin on the CPU as before.
 
 Notes:
 * These still skin on the CPU: meshes following more than 70 bones, camera-facing or sorted meshes,
-objects lit by point or dynamic lights, and objects under shroud, jamming, frozen or heat vision
-overlays.
+objects lit by point lights or by more dynamic lights than they draw per pixel, and objects under
+shroud, jamming, frozen or heat vision overlays.
 * The `CONTRA_GPU_SKINNING` environment variable helps track down rendering faults: `0` turns it
 off, `1` limits it to the shadow map, `2` adds main view skins without shadow or highlight passes,
 and `3` (the default) covers everything.
