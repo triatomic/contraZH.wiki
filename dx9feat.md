@@ -9,7 +9,7 @@ Cheat builds reload `Data\INI\GameData.ini` about half a second after it is save
 keys can be adjusted with a map running: `UnitSpecularIntensity`, `UnitSpecularPower`,
 `UnitBumpHeight`, `UnitNormalMapStrength`, `TerrainNormalMapStrength`, `UnitEmissiveIntensity`,
 `UnitEmissiveNightIntensity`, `SoftParticleDistance`, `AmbientOcclusionRadius`,
-`AmbientOcclusionStrength` and the `Flame`, `Haze`, `Electric` and `Laser` tuning keys. Other `GameData.ini` keys keep their
+`AmbientOcclusionStrength`, the `GroundNoise` and `TerrainHeightBlend` keys, `TerrainAtlasBorder` and the `Flame`, `Haze`, `Electric` and `Laser` tuning keys. Other `GameData.ini` keys keep their
 value until a restart. The saved values win over a map's `map.ini` until the map loads again. A
 deleted key keeps its value until a restart, and a file with an error applies only the keys above
 the error until the next save.
@@ -89,6 +89,7 @@ them, below 1 softens them.)
 Terrain uses normal maps only, never derived bumps:
 
 * Named after the `Terrain.ini` texture, e.g. `NTGrass1_nrm.dds` for `NTGrass1.tga`.
+* In `Art\Textures`, not `Art\Terrain` beside the texture.
 * At least as large as the part of the texture the game reads; simplest is the same size.
 * Terrain without one stays flat.
 * Flat regardless: the third texture where three meet, flat terrain mode, roads, water reflections.
@@ -402,6 +403,55 @@ draw over it unshaded.
 * Launch with `CONTRA_SSAO=0` to turn it off. `CONTRA_SOFTPARTICLES` other than 1 turns it off too,
 since that also removes the readable scene depth.
 
+## Ground noise
+
+`Ground Lighting` (`UseLightMap`) no longer multiplies the terrain by `TSNoiseUrb`, a 256 texel grey
+cloud that repeats every 31 tiles. The game builds a noise texture at load instead and reads it at
+three scales, each turned against the last, so no view shows the pattern repeat. Broad patches,
+finer mottling and a slight warm or cool tint break up the tiling of the terrain textures. The
+average brightness matches the old texture. Roads and blend tiles get the same noise, so they meet
+the terrain without a seam.
+
+Tuned in the mod's `GameData.ini`:
+
+* `GroundNoiseStrength = 0.12` - (How far the ground's brightness strays from its average. 0 gives an
+even tone.)
+* `GroundNoiseSize = 1000` - (World units across the broadest patches. The finer layers are 2.2 and 5
+times smaller.)
+* `GroundNoiseTint = 0.03` - (How far patches lean warm or cool. 0 keeps them grey.)
+* `GroundNoiseBrightness = 0.9` - (The ground's average brightness under the noise. 0.9 matches
+`TSNoiseUrb`; 1.0 leaves the terrain as bright as with `Ground Lighting` off.)
+
+Notes:
+* The pattern repeats only across four `GroundNoiseSize` spans, 4000 world units at the default.
+* The Direct3D 8 build and the lower terrain detail settings keep `TSNoiseUrb`.
+* On cards without shader model 2.0a, terrain and road shadows turn off while `Ground Lighting` is on.
+
+## Height blending
+
+Where two terrain textures meet, the taller parts of each push into the other instead of a soft
+10-unit fade. Stones and clumps stand proud of the texture beside them, and the edge follows them.
+Three-texture blend tiles blend the same way. Needs the Direct3D 9 build.
+
+* `HeightBlend = Yes` - (No brings back the soft fade. Also `Height blending` in the advanced display
+options. Needs `CheckHeightBlend` in `OptionsMenu.wnd` for the menu control.)
+
+Tuned in the mod's `GameData.ini`:
+
+* `TerrainHeightBlendStrength = 2` - (How far the taller texture pushes into the other's side. 0 keeps
+the edge where the fade would put it.)
+* `TerrainHeightBlendSharpness = 4` - (How narrow the edge is. 1 is as wide as the soft fade.)
+
+Heights come from `<texture>_hgt.dds` in `Art\Textures`, named after the `Terrain.ini` texture as
+`_nrm.dds` is for normal maps, e.g. `NTGrass1_hgt.dds`. The game does not look for it in
+`Art\Terrain` beside the texture. Its red channel is the height, black low and white high, and it
+must be at least as large as the texture; simplest is the same size. Textures without one take their own brightness as height, measured against the texture's
+average, so a bright texture does not simply cover a dark one.
+
+Notes:
+* The lower terrain detail settings keep the soft fade.
+* Roads draw as before.
+
 ## Shader water
 
 Lakes, seas and rivers are shaded per pixel, with refraction, reflection, sun glint, foam and
@@ -473,16 +523,20 @@ out. Needs the Direct3D 9 build, a shader model 2 card and `Heat Effects` on.
 
 * `Radius` - (How far the ring travels, in world units.)
 * `Width` - (How thick the ring is, in world units.)
-* `Strength` - (How far it bends the scene, in world units. Around 2 to 6 reads well.)
+* `Strength` - (How far it bends the scene, in world units. Around 2 to 6 reads well. In world units
+the bend shrinks on screen as the camera pulls back, and is lost when zoomed far out.)
+* `StrengthInPixels = No` - (Yes counts `Strength` in pixels on a 1080p screen instead, scaled to
+other resolutions, so the bend looks the same at every zoom. Around 6 to 12 reads well.)
 * `Duration` - (How long the ring takes to reach `Radius`, in milliseconds. It fades as it goes.)
 
 ```
 FXList FX_NukeExplosion
   Shockwave
-    Radius   = 300
-    Width    = 40
-    Strength = 4
-    Duration = 900
+    Radius           = 300
+    Width            = 40
+    Strength         = 8
+    StrengthInPixels = Yes
+    Duration         = 900
   End
 End
 ```

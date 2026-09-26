@@ -301,6 +301,31 @@ rounds down to a valid step.
 * The level is clamped to what the device supports.
 * Fork fixes on top: settings survive a device reset (alt-tab, window toggle), and a driver that
 supports anisotropic for only min or mag filtering falls back to linear for the other.
+* The terrain follows `Anisotropic` too, blend edges and the lower detail settings included, so distant
+ground stays sharp. It used to keep the mod's filtering. In the other modes the terrain still filters
+as the mod's `BilinearTerrainTex` and `TrilinearTerrainTex` say.
+
+The terrain draws every texture a map uses from one atlas, with a border of copied pixels around each
+texture so filtering at a texture's edge reads the texture and not its neighbour. Anisotropic filtering
+reads further along the view than the original 4-texel border covers, so steep distant ground can pick
+up a faint line of the next texture every few cells. The mod's `GameData.ini` sets the border:
+
+* `TerrainAtlasBorder = 8` - (Texels around each texture, rounded up to a multiple of 4, from 4 to 32.
+Cheat builds apply a change while a map runs.)
+
+A wider border keeps higher anisotropy clean but fits fewer textures. The atlas is at most 2048 texels
+square:
+
+| `TerrainAtlasBorder` | Clean at the full-size mip | Clean at the next mip | 256-texel textures that fit |
+|---|---|---|---|
+| 4 (the original) | 8x | 4x | 49 |
+| 8 | 16x | 8x | 36 |
+| 12 | 16x | 8x | 25 |
+| 16 | 16x | 16x | 25 |
+| 32 | 16x | 16x | 16 |
+
+A 512-texel texture takes the room of four 256-texel ones. A texture that does not fit draws wrong, and the
+render log names it, so a map with many large textures needs a smaller border.
 
 Shadow mapping, specular, normal and glow maps, per-pixel lights, soft particles, flame and laser
 shading and the other features that need the Direct3D 9 build are on [Direct3D 9 Features](dx9feat.md).
@@ -347,6 +372,29 @@ for the menu control. Ambient occlusion is off while it is on.)
 of the driver's usual three, so the screen answers the mouse sooner. Can cost a little frame rate. Also
 `Low latency mode` in the advanced display options, applied on Accept. Needs `CheckLowLatency` in
 `OptionsMenu.wnd` for the menu control. Direct3D 9 build only.)
+
+### Smooth unit motion
+
+The game logic runs 30 times a second. Above that frame rate, units, projectiles and turrets draw
+between their last two logic positions instead of jumping once per logic frame, so they move smoothly
+at 60, 144 Hz and up. Health bars, status icons, attached effects and the camera lock follow the drawn
+model. Only drawing changes; the simulation does not, so it cannot desync.
+
+* `SmoothUnitMotion = Yes` - (No draws units at their logic positions, as before. Also `Smooth unit
+motion` in the advanced display options, applied on Accept. Needs `CheckSmoothUnitMotion` in
+`OptionsMenu.wnd` for the menu control.)
+
+Skirmish, campaign and replays run the logic at the game speed and render up to `FramesPerSecondLimit`
+from `GameData.ini`. The skirmish game speed slider sets the logic rate, 30 being normal speed; the
+campaign starts at 30. Mission scripts that set an FPS limit change the logic rate the same way, and
+the main menu map always runs at 30. Setting the slider to `--` leaves the game uncapped, with the
+logic stepping once per drawn frame, so there is nothing to smooth.
+
+Notes:
+* Units are drawn up to one logic frame (33 ms) behind the simulation.
+* Single player, skirmish and replays only. Online and LAN games draw as before.
+* Teleports, transport and tunnel exits, garrison exits and newly spawned objects snap into place.
+* The environment variable `CONTRA_INTERPOLATION=0` turns it off regardless of the option.
 
 ### Laser ground glow
 
@@ -831,15 +879,22 @@ spawned them in amber)
 * `Ctrl + '` - (The `CommandSet` the object uses, in yellow)
 * `Ctrl + ;` - (The weapons the object is armed with, in red, under the command set)
 * `Ctrl + /` - (The `Armor` the object currently uses, in light blue, under the weapons)
+* `Ctrl + ,` - (Laser beams: the laser object's name, the weapon's `LaserName`, in pink at the
+middle of the beam)
+* `Ctrl + .` - (Laser beams: the `W3DLaserDraw` module tags, in lavender, under the laser name)
 
 * Sub object names (hull, turret, wheels, ...) are for `ShowSubObject` / `HideSubObject`. Up to 16,
 then "and N more".
 * Command set, weapons and armor are read from the live object, so they show the set or block the
 engine actually picked. Empty cases show `<none>`, `<no weapons>` or `<no armor>`.
 * Weapons are listed as in a `WeaponSet` block, e.g. `PRIMARY NapalmMissileWeapon`.
+* Laser labels that would overlap are pushed up above each other. A second beam of the same laser
+landing on an existing label is not labelled again. With a laser overlay on, the object overlays
+skip laser objects, which sit on their firer.
 
 Also bindable in `CommandMap.ini` as `CHEAT_SHOW_OBJECT_NAME`, `CHEAT_SHOW_PARTICLE_NAMES`,
-`CHEAT_SHOW_COMMAND_SET`, `CHEAT_SHOW_WEAPON_SET` and `CHEAT_SHOW_ARMOR_SET`.
+`CHEAT_SHOW_COMMAND_SET`, `CHEAT_SHOW_WEAPON_SET`, `CHEAT_SHOW_ARMOR_SET`, `CHEAT_SHOW_LASER_NAME`
+and `CHEAT_SHOW_LASER_BEAM_BLOCK`.
 
 * `ParticleNameLingerMS = 0` - (Options.ini. Milliseconds a particle name stays on screen after its
 system has gone. 0 or absent shows names only while the system is alive.)
