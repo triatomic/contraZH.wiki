@@ -420,6 +420,9 @@ Notes:
 * Each light's reach is `GroundGlowRadius` on the module, else `LaserGroundGlowRadius`, else the
 laser's `OuterBeamWidth`, at least 15, plus a 6 unit soft edge. Long beams spread and dim their twelve lights.
 * The terrain takes up to 64 dynamic lights a frame, of all kinds.
+* In the Direct3D 9 build, beams whose glows overlap light the ground together, so a spot several
+lasers hit brightens modestly instead of compounding. `LaserGroundGlowOverlap = No` in
+`GameData.ini` lights each beam on its own. See [Laser ground glow](dx9feat.md#laser-ground-glow).
 
 # ParticleSystem.ini
 
@@ -879,8 +882,8 @@ spawned them in amber)
 * `Ctrl + '` - (The `CommandSet` the object uses, in yellow)
 * `Ctrl + ;` - (The weapons the object is armed with, in red, under the command set)
 * `Ctrl + /` - (The `Armor` the object currently uses, in light blue, under the weapons)
-* `Ctrl + ,` - (Laser beams: the laser object's name, the weapon's `LaserName`, in pink at the
-middle of the beam)
+* `Ctrl + ,` - (Laser beams: the laser object's name, which for a weapon is its `LaserName`, in pink
+at the middle of the beam)
 * `Ctrl + .` - (Laser beams: the `W3DLaserDraw` module tags, in lavender, under the laser name)
 
 * Sub object names (hull, turret, wheels, ...) are for `ShowSubObject` / `HideSubObject`. Up to 16,
