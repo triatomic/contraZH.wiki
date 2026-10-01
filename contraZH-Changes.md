@@ -157,9 +157,11 @@ fired, tinted in player colour (`House`) or faction colour (`Army`). `Hidden` is
 decals stay hidden. Needs `ComboBoxAlliedDecals` and `AlliedDecalsLabel` in `OptionsMenu.wnd` for
 the menu control.)
 * `NumericalHealth = No` - (Yes prints hit points beside the health bar, wherever a bar shows.)
-* `SelectionCircle = No` - (Yes draws a green ring under selected objects.)
+* `SelectionCircle = No` - (Yes draws a green ring under selected objects. The D3D9 build draws
+a hexagon fitted to the object's collision shape with a shader instead, on cards with `ps_2_a`.)
 * `DefensesRangeCircle = No` - (Yes shows an armed structure's widest attack range, upgrades
-included, while placing it. Wall pieces get one ring each.)
+included, while placing it. Wall pieces get one ring each. The D3D9 build draws the ring with the
+same shader as `SelectionCircle`, on cards with `ps_2_a`.)
 * `ObjectDecals = Yes` - (No hides ground decals requested with `DisplayDecal`. Independent of shadow
 settings.)
 * `SmartPips = No` - (Yes keeps ammo and passenger pips visible on own units whenever there is
@@ -779,6 +781,26 @@ End
 
 Takes uncontained infantry not already in the group, nearest first. They break off whatever they are
 doing.
+
+## EVACUATE_TO_WORK
+
+Evacuates like `EVACUATE`, then sends the supply gatherers among the passengers back to gathering.
+
+```
+CommandButton Command_BackToWork
+  Command       = EVACUATE_TO_WORK
+  Options       = OK_FOR_MULTI_SELECT
+  TextLabel     = CONTROLBAR:BackToWork
+  ButtonImage   = SNBackToWork
+  DescriptLabel = CONTROLBAR:TooltipBackToWork
+End
+```
+
+Notes:
+* Applies to passengers with a `WorkerAIUpdate` or `SupplyTruckAIUpdate`; other passengers exit and idle.
+* A gatherer returns to the dock the player last assigned it, else the nearest warehouse.
+* A gatherer carrying boxes delivers them to a supply center first.
+* Greyed out under the same conditions as `EVACUATE`.
 
 ## Queue reorder
 
