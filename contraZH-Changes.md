@@ -120,6 +120,15 @@ buildings while its hull drove around them.
 
 Changes when units fire; affects replays.
 
+## Wheeled units over water draw level
+
+Wheeled amphibious units (Centurion) stayed frozen at the shore slope's tilt while floating on deep
+water. They draw level again, as in retail. This one is an upstream regression from TheSuperHackers'
+render decoupling, not a retail bug
+([TheSuperHackers#3395](https://github.com/TheSuperHackers/GeneralsGameCode/issues/3395)).
+
+Only changes what is drawn.
+
 # Game Setup
 
 ## Random army per faction
@@ -315,6 +324,8 @@ supports anisotropic for only min or mag filtering falls back to linear for the 
 * The terrain follows `Anisotropic` too, blend edges and the lower detail settings included, so distant
 ground stays sharp. It used to keep the mod's filtering. In the other modes the terrain still filters
 as the mod's `BilinearTerrainTex` and `TrilinearTerrainTex` say.
+* Roads follow `Anisotropic` as well. Their mips blend smoothly even with `TrilinearTerrainTex = No`,
+and their bump maps stay sharp in the distance.
 
 The terrain draws every texture a map uses from one atlas, with a border of copied pixels around each
 texture so filtering at a texture's edge reads the texture and not its neighbour. Anisotropic filtering
