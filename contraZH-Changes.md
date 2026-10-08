@@ -51,6 +51,54 @@ detected stealth unit still shows it.
 
 Presentation only; replays unaffected.
 
+## Solo LAN games respond instantly
+
+A LAN game hosted with no other human player had a noticeable lag between a click and the unit
+obeying: a full second at the start, then about a quarter of a second for the rest of the match. The
+engine schedules every command a number of frames ahead to cover the network round trip, and it
+seeds that round trip with a 200 ms placeholder until real measurements arrive. A solo host has
+nobody to measure against, so the placeholder stood for the whole game.
+
+A host who is alone now counts as having zero latency, and starts the match at the minimum run
+ahead instead of the one second start-up value. The Generals Online build also now uses the same
+latency formula for LAN as the plain build, so both executables give a LAN game the same delay.
+
+This only changes how far ahead commands are scheduled, which the replay records as it happened,
+so older replays still play back identically.
+
+## LAN over a VPN stalls less
+
+Players who meet over Radmin or a similar VPN play a "LAN" game at 100 to 500 ms ping with jitter
+and the odd lost packet. The engine sizes its command delay (the run ahead) from the measured ping,
+but it did so in ways tuned for a real LAN: the first estimate came from a fixed 200 ms placeholder
+mixed into the history, the estimate was refreshed only every five seconds, one very slow player was
+averaged against the next slowest and so under-provisioned, the delay was lowered as eagerly as it
+was raised, and a lost packet was resent only after a fixed two seconds, freezing everyone for that
+long.
+
+Now the history holds measured round trips only and the first run ahead waits for one, the mod's
+`GameData.ini` refreshes the estimate every half second (`NetworkRunAheadMetricsTime = 500`), the
+slowest player alone sets the budget when they are clearly behind the rest, the run ahead rises at
+once but drops only after three consecutive lower readings, and a lost packet is resent after one and
+a half round trips (50 ms to 2 s). A real LAN keeps its minimum delay; the changes only matter once
+pings are long or uneven.
+
+Two modem-era habits are gone as well. Each player used to hold outgoing packets back for half the
+command delay to save bandwidth, which spent half the delay budget on waiting; packets now go out at
+once. And each player now reports its average ping plus twice its jitter (the standard deviation of
+its round trips), so the delay covers the swings of an uneven link instead of only its average. A
+steady LAN adds only a few milliseconds. Online Generals Online games keep the official behaviour.
+
+This changes when commands execute, which the replay records, so older replays still play back
+identically.
+
+## Larger game packets
+
+Network game packets now carry up to about 1100 bytes instead of the 476 bytes sized for a 512-byte
+modem packet, so a burst of orders goes out in one packet instead of several. This applies to every
+multiplayer game. The lobby already refuses a player whose executable differs, so an older build
+cannot join a game hosted on this one.
+
 ## Drones stay on their leash
 
 * The leash (twice the guard range from the master) was never checked while the master had a
@@ -129,6 +177,91 @@ render decoupling, not a retail bug
 
 Only changes what is drawn.
 
+## Hover units stop at the units they touch
+
+* `HOVER` and `SHIP` locomotors brake slowly, so a unit kept sliding for about two cells after its
+move ended. The AI counts it as idle by then and does no blocking, so it slid into nearby units and
+stayed inside them.
+* An idle hover or ship unit that is still sliding toward a unit it touches now stops there.
+* Water units can use `Appearance = HOVER` again instead of `FOUR_WHEELS`
+([#125](https://github.com/triatomic/contraZH/issues/125)).
+
+Changes the simulation; affects replays.
+
+## Alt-tab no longer leaves waypoint mode on
+
+Alt-tabbing out hides the alt release from the game, so you came back in waypoint mode and every
+click queued another point. Losing or regaining focus now clears every held-key mode (waypoint,
+force attack, prefer selection, keypad camera).
+
+Only changes input.
+
+## Rubble and cliff surfaces are honoured
+
+* The coarse route planner only ever looked at ground cells, so units with `RUBBLE` or `CLIFF`
+locomotor surfaces were steered around rubble and cliffs whenever a ground detour existed.
+* Locomotor sets mixing `RUBBLE` with `CLIFF` or `WATER` could not take a destination on rubble at
+all; both combinations now count rubble as connected terrain.
+* Climbers paid a heavy toll on nearly every cliff cell. Only cliff cells that are flat (painted
+impassable in the map editor) still carry it.
+
+Changes the simulation; affects replays.
+([#120](https://github.com/triatomic/contraZH/issues/120))
+
+## Terrain line of sight follows the slope
+
+`ATTACK_NEEDS_LINE_OF_SIGHT` tested each terrain cell by its highest corner, so a smooth slope
+between shooter and target read as a wall and long-range units refused clear shots. The test now
+samples the interpolated surface along the line.
+
+Changes when units fire; affects replays.
+([#120](https://github.com/triatomic/contraZH/issues/120))
+
+## Bridges block fire from both sides
+
+Units under a bridge could shoot units on the deck while the deck stopped fire the other way. A
+sight line that crosses a bridge deck is now blocked in both directions, for every unit.
+
+Changes when units fire; affects replays.
+([#120](https://github.com/triatomic/contraZH/issues/120))
+
+## Scaled objects keep their size under fog
+
+A scaled object that sat in the fog before it was ever on screen was remembered at its unscaled
+size, so its fogged ghost looked smaller than the real thing. The ghost now matches the object.
+
+Presentation only; replays unaffected.
+([#121](https://github.com/triatomic/contraZH/issues/121))
+
+# Maps
+
+## Per-object scale
+
+* Each placed object has a `Scale` field in WorldBuilder's Object Properties (`objectScale` in the
+map). It multiplies the template `Scale`.
+* WorldBuilder rolls a random scale when it places an object whose template has
+`InstanceScaleFuzziness`, so a forest of one tree type gets mixed sizes. The roll is stored in the
+map; the game never re-rolls it.
+* Works for ordinary objects, optimized trees and props, and under fog of war.
+
+Notes:
+* Visual only. Footprint, collision, selection box and bone positions keep the template size.
+* Saves from before this build load with every object at scale 1.
+([#121](https://github.com/triatomic/contraZH/issues/121))
+
+## Lightning lights the scene
+
+* Maps fake lightning with the `CAMERA_FADE_ADD` script action, which washed the screen white. An
+additive fade that lasts 1 second or less now lights terrain, roads, bridges and units with a
+bluish-white light above the view instead.
+* Longer additive fades, and all other fade types, still draw on the screen as before.
+* Health bars and tooltips stay visible during the flash.
+
+Notes:
+* Needs `DynamicLights = Yes` in `Options.ini`. Without it the white screen flash is kept.
+* Water surfaces do not take the light.
+([#121](https://github.com/triatomic/contraZH/issues/121))
+
 # Game Setup
 
 ## Random army per faction
@@ -152,6 +285,14 @@ back to `Random <BaseSide>`.
 * Generals Online keeps its `/maxcameraheight` lobby command; GO's default (310) means the mod's own
 limit.
 * The `Shift + Ctrl + Z` zoom-limit cheat is unaffected.
+
+## Map search
+
+* The skirmish and LAN map select windows have a search box above the map list, focused on open.
+* Typing filters the list to maps whose name contains the text, ignoring case. It applies to both
+official and custom maps.
+* The box takes its height from the top of the list and copies the look of the setup screen's text
+box (player name in skirmish, chat in LAN), so mod layouts need no `.wnd` change.
 
 # Options.ini
 
@@ -191,6 +332,9 @@ waterline, two-tone ground, 256x256 grid.)
 `NewRadar`.)
 * `BorderlessWindow = No` - (Yes runs a frameless centred window at the selected resolution. Also
 the Borderless checkbox beside Resolution. `-win` still gives a captioned window.)
+* `Windowed = No` - (Yes runs a movable window with a title bar at the selected resolution, like
+`-win`. Also the Windowed checkbox beside Borderless; checking one clears the other. `-win` still
+forces it on. Needs `CheckWindowed` in `OptionsMenu.wnd` for the menu control.)
 
 Notes:
 * A blue bar under a building's health bar shows production progress; on supply gatherers it shows
@@ -276,6 +420,21 @@ members.
 
 * Left click selects the group; double click also centres the camera on it.
 
+## Action lines
+
+A faint line from each selected unit to where its order sends it, fading in from the unit and
+ending in a small dot. Units moving together share one line. Lines last as long as the order and follow a
+chased target.
+
+* `ActionLines = Off` - (`Off` | `All` | `AttackOnly`. Game Options > Action lines. `AttackOnly` draws
+attack and attack move orders only.)
+
+* Green: move, enter, dock, repair. Pink: attack move. Red: attack. Blue: guard.
+* No line draws to a target in fog or shroud.
+* A waypoint path draws one line per leg. With `All` it replaces the white path shown while Alt is
+held.
+* Credit to olcayseygan, author of Generals Reforged.
+
 ## Input
 
 * `CastMode = Normal` - (`Normal` | `QuickCast` | `QuickCastWithIndicator`. `QuickCast` fires a
@@ -332,7 +491,7 @@ texture so filtering at a texture's edge reads the texture and not its neighbour
 reads further along the view than the original 4-texel border covers, so steep distant ground can pick
 up a faint line of the next texture every few cells. The mod's `GameData.ini` sets the border:
 
-* `TerrainAtlasBorder = 8` - (Texels around each texture, rounded up to a multiple of 4, from 4 to 32.
+* `TerrainAtlasBorder = 4` - (Texels around each texture, rounded up to a multiple of 4, from 4 to 32.
 Cheat builds apply a change while a map runs.)
 
 A wider border keeps higher anisotropy clean but fits fewer textures. The atlas is at most 2048 texels
@@ -350,7 +509,7 @@ A 512-texel texture takes the room of four 256-texel ones. A texture that does n
 render log names it, so a map with many large textures needs a smaller border.
 
 Shadow mapping, specular, terrain glint, HQ sky cloud shadows, stochastic terrain, normal and glow maps, per-pixel lights, soft particles, flame
-and laser shading, per-map colour grading and the other features that need the Direct3D 9 build are on [Direct3D 9 Features](dx9feat.md).
+and laser shading, per-map colour grading, planar mirrors and the other features that need the Direct3D 9 build are on [Direct3D 9 Features](dx9feat.md).
 
 ### Bloom
 
@@ -358,14 +517,15 @@ Soft glow around additive particles (fire, muzzle flashes, tracers, lasers, expl
 blended meshes such as building lights. Smoke and alpha blended effects do not glow. Needs no shader
 support.
 
-* `Bloom = No` - (Yes turns the glow on. Also `Glow around additive effects` in Game Options,
+* `Bloom = No` - (Yes turns the glow on. Also `Bloom` on the Shaders page,
 applied on Accept.)
-* `BloomStrength = 0.5` - (0 to 1. 0 is off. `Strength %` in Game Options.)
+* `BloomStrength = 0.5` - (0 to 1. 0 is off. The box beside `Bloom` on the Shaders page.)
 * `BloomDebug = No` - (Yes shows only the blurred glow buffer on black, to see what feeds it.
-`Debug view` in Game Options.)
+`Debug view` on the Shaders page.)
 
-Menu controls need `BloomGroupLabel`, `CheckBloom`, `TextEntryBloomStrength` and `CheckBloomDebug`
-in `OptionsMenu.wnd`.
+Menu controls need `CheckBloom`, `TextEntryBloomStrength` and `CheckBloomDebug` in `OptionsMenu.wnd`;
+`build/move_bloom_to_shaders_wnd.py` moves them onto the Shaders page and `build/bloom_row_wnd.py`
+puts the strength box beside the checkbox.
 
 Notes:
 * Costs fill rate in proportion to on-screen additive particles.
@@ -427,7 +587,7 @@ colour (house coloured when the laser asks). Terrain only; units, buildings and 
 The Direct3D 9 build lights it with a shader instead, see
 [Laser ground glow](dx9feat.md#laser-ground-glow).
 
-* `LaserRef = No` - (Yes turns the glow on. Also `Lasers light the ground` in Game Options, applied
+* `LaserRef = No` - (Yes turns the glow on. Also `Lasers light the ground` on the Shaders page, applied
 on Accept. Needs `CheckLaserRef` in `OptionsMenu.wnd` for the menu control.)
 
 Colour and intensity come from `GameData.ini`, overridable per `W3DLaserDraw` module with
@@ -481,6 +641,14 @@ Notes:
 * Follows the unit's own snow state, including a per-object weather override set in WorldBuilder.
 
 # GameData.ini
+
+## Unknown keys and blocks are skipped
+
+An INI key or block the game does not know is logged to `DebugLogFile.txt` and skipped instead of
+crashing the game or WorldBuilder. Retail asserted on an unknown key in debug builds and threw on
+an unknown block in every build, so a mod INI written for a newer exe could not load on an older
+one. An unknown block is skipped up to its `End`, which also covers a new key that opens a nested
+block. A known key with a bad value still fails the load.
 
 ## Subdual damage defaults
 
@@ -741,6 +909,29 @@ Notes:
 * Qualifying hits can no longer kill the object or change its damage state.
 * The hit still plays damage effects and raises "under attack".
 * Other damage types and smaller hits drain health normally.
+
+# FireWeaponUpdate
+
+## Upgrade parameters
+
+`FireWeaponUpdate` and `FireWeaponAdvancedUpdate` now take the standard upgrade keys, so a
+self-firing weapon can be switched on by an upgrade instead of needing a separate object variant.
+
+* `TriggeredBy` - upgrades that switch the module on. Any one of them is enough unless
+`RequiresAllTriggers = Yes`.
+* `ConflictsWith` - upgrades that switch it off. A conflict wins over a trigger.
+* `RequiresAllTriggers = No` - (Default. `Yes` demands every upgrade in `TriggeredBy`.)
+* `RemovesUpgrades` - upgrades stripped from the object when the trigger first completes.
+* `FXListUpgrade` - played once when the trigger first completes.
+
+With no `TriggeredBy` listed the module fires as it always has, so existing objects need no change.
+
+Notes:
+* The gate is re-read every frame rather than latched, so an upgrade named in `ConflictsWith` stops
+the firing again once it completes. Most upgrade modules only ever turn on; this one can turn back
+off.
+* `RemovesUpgrades` and `FXListUpgrade` still run only once, on the frame the trigger completes.
+* Both the object's own upgrades and its owning player's upgrades count toward the gate.
 
 # StealthUpdate
 
