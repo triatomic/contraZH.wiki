@@ -307,6 +307,44 @@ Notes:
 * Water surfaces do not take the light.
 ([#121](https://github.com/triatomic/contraZH/issues/121))
 
+## Up to 30 players per map
+
+* A map can hold 32 sides instead of 16. WorldBuilder keeps one free for the replay observer, so
+it adds up to 30 players beside the neutral player (retail stopped at 14).
+* The Add Player button now greys out at the same count where it stops working.
+
+Notes:
+* Games with 16 or fewer sides stay CRC compatible with retail and with older replays.
+* Saves from games with 16 or fewer sides keep the retail format. Saves with more sides use a new
+format that older builds refuse to load.
+* Retail and older contraZH builds cannot load a map with more than 16 sides.
+([#82](https://github.com/triatomic/contraZH/issues/82))
+
+## Every road type draws
+
+* Every road in `Roads.ini` now gets a slot. Roads past `MaxRoadTypes` in `GameData.ini` used to
+appear in WorldBuilder's list but never drew in the editor or the game.
+* `MaxRoadTypes` still sets the minimum number of slots.
+
+Presentation only; replays unaffected.
+([#82](https://github.com/triatomic/contraZH/issues/82))
+
+## Neutral teams show in WorldBuilder
+
+* Selecting the neutral player in the Teams dialog now lists its teams. They were hidden before,
+so maps could carry neutral teams that nobody could see, edit, move or delete.
+* Applies to both the classic and the Qt Teams dialog.
+([#82](https://github.com/triatomic/contraZH/issues/82))
+
+## New factions in PlayerTemplate.ini
+
+`PlayableSide` defaults to `No`. Killing units of a faction without `PlayableSide = Yes` earns no
+general experience and no unit veterancy. This is a retail default, not a code change.
+
+A faction whose `Side` has no matching scheme in `ControlBarScheme.ini` uses the scheme of its
+`BaseSide`. Retail fell back to the art-less `Default` scheme, which left the control bar broken
+for custom factions such as a mod's `AmericaCampaignGeneral`.
+
 # Game Setup
 
 ## Random army per faction
